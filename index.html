@@ -65,9 +65,9 @@ footer{padding:22px clamp(20px,4.5vw,64px);max-width:1720px;margin:0 auto}
 <ol class="langkah" data-os="mac"><li>Buka file .dmg, lalu seret aplikasinya ke Applications.</li><li>Kalau diblokir, buka System Settings &gt; Privacy &amp; Security, lalu klik <b>Open Anyway</b>. Aplikasi ini belum dinotarisasi Apple.</li></ol>
 <ol class="langkah" data-os="win"><li>Buka file .exe yang sudah diunduh.</li><li>Kalau muncul “Windows protected your PC”, klik <b>More info</b>, lalu <b>Run anyway</b>. Aplikasi ini belum punya sertifikat berbayar.</li></ol>
 <ol class="langkah" data-os="web"><li>Chrome, Edge, Brave, atau Android: buka <a href="app.html#pasang">versi browser</a>, lalu klik <b>Pasang</b>.</li><li>iPhone atau iPad: di Safari, ketuk Bagikan, lalu <b>Add to Home Screen</b>.</li><li>Setelah dibuka sekali, aplikasinya tetap jalan tanpa internet.</li></ol></div></div></div></section>
-<footer>Dibuat oleh <a href="https://www.instagram.com/yogasonry">@yogasonry</a>, 2026. File diproses di perangkat Anda, tidak diunggah. <a href="https://github.com/yogasonry/bersihkan-metadata">Kode sumber</a></footer>
+<footer>Dibuat oleh <a href="https://www.instagram.com/yogasonry">@yogasonry</a>, 2026. File diproses di perangkat Anda, tidak diunggah. <a href="https://github.com/yogasonry/kupas-metadata">Kode sumber</a></footer>
 <script>
-const $=i=>document.getElementById(i),st=$('stage'),base='https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/';
+const $=i=>document.getElementById(i),st=$('stage'),base='https://github.com/yogasonry/kupas-metadata/releases/latest/download/';
 const OS={mac:{t:'Unduh untuk Mac',m:'macOS 13 atau lebih baru',s:'1,9 MB',f:'Kupas-Metadata-Mac.dmg',n:'versi Mac',j:'Cara memasang di Mac'},win:{t:'Unduh untuk Windows',m:'Windows 10 atau 11',s:'108 MB',f:'Kupas-Metadata-Windows.exe',n:'versi Windows',j:'Cara memasang di Windows'},web:{t:'Buka di browser',m:'Bisa dipasang di HP, jalan offline',n:'versi browser',j:'Pasang versi browser'}};
 const p=(navigator.userAgentData?.platform||navigator.platform||'')+' '+navigator.userAgent,os=/iPhone|iPad|Android/i.test(p)?'web':/Win/i.test(p)?'win':/Mac/i.test(p)&&navigator.maxTouchPoints<2?'mac':'web';
 const url=k=>OS[k].f?base+OS[k].f:'app.html',o=OS[os];
@@ -77,7 +77,7 @@ $('unduh').href=url(os);$('panah').setAttribute('d',os==='web'?'M4 12h16m-6-6 6 
 let t;$('unduh').onclick=()=>{if(os==='web')return;steps(os);$('u1').textContent='Unduhan dimulai';$('u2').textContent='Cek folder Downloads';clearTimeout(t);t=setTimeout(label,6000)};
 const rest=Object.keys(OS).filter(k=>k!==os).map(k=>{const a=document.createElement('a');a.href=url(k);a.textContent=OS[k].n;a.onclick=()=>steps(k);return a});$('lain').append('Perangkat lain? Ambil ',rest[0],' atau ',rest[1],'.');
 // Real file sizes from the newest release; the built-in values stay if this fails.
-fetch('https://api.github.com/repos/yogasonry/bersihkan-metadata/releases/latest').then(r=>r.ok?r.json():0).then(r=>{if(!r)return;for(const a of r.assets)for(const x of Object.values(OS))if(x.f===a.name)x.s=(a.size/1048576).toLocaleString('id',{maximumFractionDigits:a.size>1e7?0:1})+' MB';if($('u1').textContent===o.t)label()}).catch(()=>{});
+fetch('https://api.github.com/repos/yogasonry/kupas-metadata/releases/latest').then(r=>r.ok?r.json():0).then(r=>{if(!r)return;for(const a of r.assets)for(const x of Object.values(OS))if(x.f===a.name)x.s=(a.size/1048576).toLocaleString('id',{maximumFractionDigits:a.size>1e7?0:1})+' MB';if($('u1').textContent===o.t)label()}).catch(()=>{});
 const peel=b=>{st.className='kanan '+(b?'open':'shut');$('salak').setAttribute('aria-expanded',b)};
 $('salak').onclick=()=>peel(!st.classList.contains('open'));addEventListener('keydown',e=>{if(e.key==='Escape'&&st.classList.contains('open'))peel(false)});
 </script></body></html>
