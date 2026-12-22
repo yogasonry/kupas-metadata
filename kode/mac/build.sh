@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
-cd "$(dirname "$0")"; O=../build; A="$O/Bersihkan Metadata.app"; W=$(mktemp -d)
+cd "$(dirname "$0")"; O=../build; A="$O/Kupas Metadata.app"; W=$(mktemp -d)
 rm -rf "$A"; mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
 for c in arm64 x86_64; do swiftc -O -swift-version 5 -parse-as-library -target $c-apple-macos13.0 App.swift PhotoCleaner.swift VideoCleaner.swift -o "$W/$c" & done; wait
-lipo -create "$W/arm64" "$W/x86_64" -output "$A/Contents/MacOS/BersihkanMetadata"
-cp icon.png "$W/i.png"; cp ../web/core.js salak.png "$A/Contents/Resources/"
+lipo -create "$W/arm64" "$W/x86_64" -output "$A/Contents/MacOS/KupasMetadata"
+cp icon.png "$W/i.png"; cp ../web/core.js gambar/*.png "$A/Contents/Resources/"; cp -R fonts "$A/Contents/Resources/fonts"
 mkdir "$W/A.iconset"
 for s in 16 32 128 256 512; do sips -z $s $s "$W/i.png" --out "$W/A.iconset/icon_${s}x$s.png" >/dev/null; d=$((s*2)); sips -z $d $d "$W/i.png" --out "$W/A.iconset/icon_${s}x$s@2x.png" >/dev/null; done
 iconutil -c icns "$W/A.iconset" -o "$A/Contents/Resources/AppIcon.icns"
@@ -13,12 +13,13 @@ cat > "$A/Contents/Info.plist" <<'P'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.bersihkan-metadata</string>
-<key>CFBundleName</key><string>Bersihkan Metadata</string>
-<key>CFBundleExecutable</key><string>BersihkanMetadata</string>
+<key>CFBundleName</key><string>Kupas Metadata</string>
+<key>ATSApplicationFontsPath</key><string>fonts</string>
+<key>CFBundleExecutable</key><string>KupasMetadata</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>2.2</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>

@@ -55,66 +55,71 @@ struct Item: Identifiable {
     }
 }
 
-/// Salak palette, light and dark.
+/// Sogan palette, light and dark.
 enum Tone {
     static func pair(_ l: UInt32, _ d: UInt32) -> Color {
         func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(d) : c(l) })
     }
-    static let bg = pair(0xE6F5DD, 0x12211A), card = pair(0xFBFFF8, 0x1B3025), text = pair(0x2B1208, 0xF4F1E6), dim = pair(0x5C4637, 0xB9C4B4)
-    static let soft = pair(0xD3ECC6, 0x24402F), line = pair(0xBFDCAE, 0x35563F), accent = pair(0x7A3110, 0xFFB98A)
-    static let button = pair(0x8A3A16, 0xA84C1F), ink = pair(0x4A1D0C, 0x0A130E), ok = pair(0x1D6B35, 0x8FDC9F), bad = pair(0xA81F1F, 0xFF9A8F)
+    static let bg = pair(0xCFAE82, 0x251810), paper = pair(0xEFE3CF, 0x35241A), ink = pair(0x2B1A12, 0xE2C79F)
+    static let accent = pair(0x2C3A63, 0x475A92), bad = pair(0x961B16, 0xFF9F94)
+    static let waiting = pair(0xFFFAF0, 0x4A3525), clean = pair(0xD9E2BD, 0x3D4A2C), failed = pair(0xF4D2C4, 0x5A2A22)
+    static var line: Color { ink.opacity(0.25) }
+}
+/// Fonts live in Resources/fonts (SIL Open Font License).
+extension Font {
+    static func text(_ size: CGFloat) -> Font { .custom("Barlow-Medium", size: size) }
+    static func bold(_ size: CGFloat) -> Font { .custom("Barlow-Bold", size: size) }
+    static func title(_ size: CGFloat) -> Font { .custom("Bevan-Regular", size: size) }
+    static func aksara(_ size: CGFloat) -> Font { .custom("NotoSansBalinese-Regular", size: size) }
 }
 
-struct SalakButton: ButtonStyle {
+struct KupasButton: ButtonStyle {
     var primary = true
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.body.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 7)
-            .foregroundStyle(primary ? Color.white : Tone.text)
-            .background(RoundedRectangle(cornerRadius: 10).fill(primary ? Tone.button : Tone.card)
-                .shadow(color: primary ? Tone.ink : .clear, radius: 0, y: c.isPressed ? 1 : 3))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(primary ? Color.clear : Tone.line))
-            .offset(y: c.isPressed ? 2 : 0).opacity(enabled ? 1 : 0.5)
+        c.label.font(.bold(15)).padding(.horizontal, 16).padding(.vertical, 9)
+            .foregroundStyle(primary ? Color.white : Tone.ink)
+            .background(RoundedRectangle(cornerRadius: 5).fill(primary ? Tone.accent : Tone.ink.opacity(c.isPressed ? 0.12 : 0)))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(primary ? Color.clear : Tone.ink, lineWidth: 2))
+            .contentShape(Rectangle())
+            .brightness(primary && c.isPressed ? -0.08 : 0).opacity(enabled ? 1 : 0.45)
     }
 }
 
 enum Theme: String, CaseIterable {
     case auto, light, dark
-    var label: String { self == .auto ? "Otomatis" : self == .light ? "Terang" : "Gelap" }
+    var label: String { self == .auto ? "otomatis" : self == .light ? "terang" : "gelap" }
+    var symbol: String { self == .auto ? "circle.lefthalf.filled" : self == .light ? "sun.max" : "moon" }
+    var next: Theme { self == .light ? .dark : self == .dark ? .auto : .light }
     var appearance: NSAppearance? { self == .auto ? nil : NSAppearance(named: self == .light ? .aqua : .darkAqua) }
 }
 
 struct Row: View {
     let item: Item
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: Cleaner.isVideo(item.url) ? "film" : "photo").font(.title3).foregroundStyle(Tone.accent).frame(width: 26)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                detail.font(.caption).foregroundStyle(Tone.dim).lineLimit(2)
-            }
+        HStack(spacing: 14) {
+            Text(item.url.lastPathComponent).font(.text(14)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
-            status
-        }.padding(.vertical, 5)
+            detail.font(.text(14)).lineLimit(1).fixedSize()
+            if case .working = item.state { ProgressView().controlSize(.mini) }
+            if case .done(let u) = item.state {
+                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Text("Lihat").font(.bold(14)).underline() }
+                    .buttonStyle(.plain).help("Tampilkan di Finder").accessibilityLabel("Tampilkan \(u.lastPathComponent) di Finder")
+            }
+        }
+        .padding(.horizontal, 12).frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 4).fill(tint))
+    }
+    private var tint: Color {
+        switch item.state { case .done: return Tone.clean; case .failed: return Tone.failed; default: return Tone.waiting }
     }
     @ViewBuilder var detail: some View {
         switch item.state {
         case .waiting: Text("Menunggu")
         case .working: Text("Membersihkan…")
-        case .done(let u): Text("Tersimpan sebagai \(u.lastPathComponent)").truncationMode(.middle)
-        case .failed(let m): Text(m).foregroundColor(Tone.bad)
-        }
-    }
-    @ViewBuilder var status: some View {
-        switch item.state {
-        case .waiting: Image(systemName: "clock").foregroundStyle(.tertiary)
-        case .working: ProgressView().controlSize(.small)
-        case .done(let u):
-            Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.borderless).help("Tampilkan di Finder").accessibilityLabel("Tampilkan di Finder")
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.ok).accessibilityLabel("Selesai")
-        case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.bad).accessibilityLabel("Gagal")
+        case .done: Text("Bersih")
+        case .failed(let m): Text(m).font(.bold(14)).foregroundColor(Tone.bad)
         }
     }
 }
@@ -122,64 +127,137 @@ struct Row: View {
 struct ContentView: View {
     @ObservedObject var store = Store.shared
     @State private var hover = false
-    @AppStorage("tema") private var theme = Theme.auto
-    static let salak = Bundle.main.url(forResource: "salak", withExtension: "png").flatMap { NSImage(contentsOf: $0) } ?? NSImage()
+    @State private var pointed = false
+    @State private var peeled = false
+    @State private var peel: Task<Void, Never>?
+    @AppStorage("tampilan") private var theme = Theme.light
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
+    private static var cache: [String: NSImage] = [:]
+    private func art(_ name: String, scale: CGFloat) -> NSImage {
+        let key = name + (scheme == .dark ? "-gelap" : "-terang")
+        if let i = Self.cache[key] { return i }
+        guard let u = Bundle.main.url(forResource: key, withExtension: "png"), let i = NSImage(contentsOf: u), let r = i.representations.first else { return NSImage() }
+        i.size = NSSize(width: CGFloat(r.pixelsWide) / scale, height: CGFloat(r.pixelsHigh) / scale); Self.cache[key] = i
+        return i
+    }
+    /// A tiled image repeats at its pixel size, so the scale goes on the image itself.
+    private var band: Image {
+        guard let c = art("patra", scale: 4).cgImage(forProposedRect: nil, context: nil, hints: nil) else { return Image(nsImage: NSImage()) }
+        return Image(decorative: c, scale: CGFloat(c.height) / 34)
+    }
+    private var compact: Bool { !store.items.isEmpty }
+
     var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Text("Bersihkan Metadata").font(.system(.title2, design: .rounded).weight(.heavy))
-                Spacer()
-                Picker("Tema", selection: $theme) { ForEach(Theme.allCases, id: \.self) { Text($0.label) } }.pickerStyle(.menu).fixedSize()
-            }
-            drop
-            if !store.items.isEmpty {
-                List(store.items) { Row(item: $0) }
-                    .listStyle(.inset).scrollContentBackground(.hidden).background(Tone.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Tone.line))
-                HStack {
-                    Text(summary).font(.callout).foregroundStyle(Tone.dim)
-                    Spacer()
-                    Button("Kosongkan daftar") { store.items.removeAll() }.buttonStyle(SalakButton(primary: false)).disabled(store.busy)
-                    Button("Tampilkan di Finder") { NSWorkspace.shared.activateFileViewerSelecting(store.outputs) }
-                        .buttonStyle(SalakButton()).disabled(store.outputs.isEmpty)
+        VStack(spacing: 0) {
+            hero
+            band.resizable(resizingMode: .tile).frame(height: 34).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                if compact {
+                    ScrollView { LazyVStack(spacing: 4) { ForEach(store.items) { Row(item: $0) } } }.frame(minHeight: CGFloat(min(store.items.count, 3)) * 36 - 4, maxHeight: CGFloat(min(store.items.count, 7)) * 36 - 4)
+                    HStack(spacing: 10) {
+                        Text(summary).font(.text(15))
+                        Spacer()
+                        Button { store.items.removeAll() } label: { Text("Kosongkan").font(.bold(14)).underline() }.buttonStyle(.plain).disabled(store.busy).padding(.trailing, 8)
+                        Button("Tampilkan di Finder") { NSWorkspace.shared.activateFileViewerSelecting(store.outputs) }
+                            .buttonStyle(KupasButton()).disabled(store.outputs.isEmpty)
+                    }.padding(.vertical, 12)
+                } else {
+                    Text("File tetap di Mac Anda. Watermark SynthID tidak bisa dihapus.").frame(maxWidth: .infinity)
+                    Color.clear.frame(height: 10)
                 }
+                footer
             }
-            HStack(spacing: 4) {
-                Text("Dibuat oleh").foregroundStyle(Tone.dim)
-                Link("@yogasonry", destination: URL(string: "https://www.instagram.com/yogasonry")!).foregroundStyle(Tone.accent).help("Buka Instagram @yogasonry")
-            }.font(.caption)
+            .font(.text(15)).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 14).fixedSize(horizontal: false, vertical: !compact)
         }
-        .padding(18)
-        .frame(minWidth: 480, minHeight: 480)
-        .foregroundStyle(Tone.text).tint(Tone.accent).background(Tone.bg.ignoresSafeArea())
+        .frame(minWidth: 560, minHeight: 600)
+        .foregroundStyle(Tone.ink).tint(Tone.ink).background(Tone.paper.ignoresSafeArea())
         .onAppear { NSApp.appearance = theme.appearance }.onChange(of: theme) { NSApp.appearance = $0.appearance }
+        .onChange(of: store.busy) { if !$0, !store.outputs.isEmpty { showPeel() } }
         .dropDestination(for: URL.self) { urls, _ in store.add(urls); return true } isTargeted: { hover = $0 }
     }
-    var summary: String {
+    /// The salak shows its clean side when files come out clean.
+    private func showPeel() {
+        peel?.cancel(); peeled = true
+        peel = Task { try? await Task.sleep(nanoseconds: 6_000_000_000); if !Task.isCancelled { peeled = false } }
+    }
+    private var summary: String {
         var s = "\(store.outputs.count) dari \(store.items.count) selesai"
         if store.failures > 0 { s += ", \(store.failures) gagal" }
         return s
     }
-    var drop: some View {
-        let compact = !store.items.isEmpty
-        let layout = compact ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 12))
-        return layout {
-            Image(nsImage: Self.salak).resizable().scaledToFit().frame(height: compact ? 92 : 170)
-                .rotationEffect(.degrees(hover ? 8 : 0)).scaleEffect(hover ? 1.08 : 1)
-                .animation(.spring(response: 0.3, dampingFraction: 0.35), value: hover).accessibilityHidden(true)
-            VStack(alignment: compact ? .leading : .center, spacing: 10) {
-                Text(hover ? "Lepaskan untuk mengupas" : "Seret foto atau video ke sini").font(.system(compact ? .title3 : .title2, design: .rounded).weight(.bold))
-                if !compact {
-                    Text("JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM\nFile asli tidak diubah. Salinan bersih disimpan di folder yang sama.")
-                        .font(.callout).foregroundStyle(Tone.dim).multilineTextAlignment(.center)
-                }
-                Button("Pilih file…") { store.pick() }.buttonStyle(SalakButton())
+    private func fruit(_ name: String, shown: Bool) -> some View {
+        Image(nsImage: art(name, scale: 1)).resizable().scaledToFit().opacity(shown ? 1 : 0)
+    }
+    private var brand: some View {
+        VStack(spacing: -4) {
+            Text("Kupas Metadata").font(.title(30))
+            Text("\u{1B13}\u{1B38}\u{1B27}\u{1B32}\u{1B44}\u{1B2B}\u{1B3E}\u{1B22}\u{1B24}\u{1B22}").font(.aksara(19)).accessibilityHidden(true)
+        }.fixedSize()
+    }
+    private func label(_ symbol: String, _ text: String) -> some View {
+        HStack(spacing: 9) { Image(systemName: symbol).font(.system(size: 23, weight: .medium)); Text(text).font(.bold(16)) }
+            .frame(height: 40).contentShape(Rectangle())
+    }
+    private var share: some View {
+        ShareLink(item: URL(string: "https://kupasmeta.pages.dev")!, message: Text("Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis.")) { label("square.and.arrow.up", "Bagikan aplikasi") }
+            .buttonStyle(.plain).help("Bagikan tautan Kupas Metadata")
+    }
+    private var look: some View {
+        Button { theme = theme.next } label: { label(theme.symbol, "Tema") }
+            .buttonStyle(.plain).help("Tema: \(theme.label)").accessibilityLabel("Tema, sekarang \(theme.label)")
+    }
+    private var credit: some View {
+        VStack(spacing: 4) {
+            brand
+            HStack(spacing: 0) {
+                Text("Dibuat oleh ")
+                Link(destination: URL(string: "https://www.instagram.com/yogasonry")!) { Text("@yogasonry").underline() }.help("Buka Instagram @yogasonry")
+                Text(", 2026")
+            }.font(.text(14))
+        }.fixedSize()
+    }
+    /// Share on the left, theme on the right; narrow windows put them under the name.
+    private var footer: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 0) {
+                share.frame(width: 178, alignment: .leading); Spacer(minLength: 8); credit; Spacer(minLength: 8); look.frame(width: 178, alignment: .trailing)
             }
+            VStack(spacing: 4) { credit; HStack { share; Spacer(minLength: 8); look } }
         }
-        .frame(maxWidth: .infinity, maxHeight: compact ? 130 : .infinity)
-        .background(RoundedRectangle(cornerRadius: 22).fill(hover ? Tone.line : Tone.soft))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Tone.accent, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
-        .animation(.easeOut(duration: 0.15), value: hover)
+    }
+    private func salak(_ height: CGFloat) -> some View {
+        ZStack { fruit("salak-kupas", shown: peeled); fruit("salak-utuh", shown: !peeled) }
+            .frame(height: max(height, 60))
+            .scaleEffect(hover ? 1.05 : peeled ? 1.03 : 1).rotationEffect(.degrees(hover ? -5 : 0))
+            .animation(still ? nil : .spring(response: 0.35, dampingFraction: 0.5), value: hover)
+            .animation(still ? nil : .spring(response: 0.45, dampingFraction: 0.6), value: peeled)
+            .accessibilityHidden(true)
+    }
+    private func prompt(_ height: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            Text(hover ? "Lepaskan untuk mengupas" : "Seret foto atau video ke sini").font(.bold(min(max(height * 0.045, 20), 32))).fixedSize()
+            Text("JPG, PNG, WebP, HEIC, AVIF,\u{00A0}MP4, MOV, M4V, MKV, WebM").font(.text(min(max(height * 0.028, 14), 18)))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, -7)
+            Button("Pilih file") { store.pick() }.buttonStyle(KupasButton())
+        }
+    }
+    /// One big button that takes all the room left: click it to choose files. The whole window accepts drops.
+    private var hero: some View {
+        GeometryReader { g in
+            let h = g.size.height, w = g.size.width
+            Group {
+                if h < 350 { HStack(spacing: 10) { salak(min(h - 16, w * 0.48)); prompt(h) } }
+                else { VStack(spacing: 4) { salak(min(h - 145, w * 0.8, 620)); prompt(h) } }
+            }
+            .frame(width: w, height: h)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
+            .contentShape(Rectangle()).onTapGesture { store.pick() }.onHover { pointed = $0 }
+            .help("Klik untuk memilih file")
+        }
+        .padding(.horizontal, 24).padding(.vertical, 18)
+        .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg)
     }
 }
 
@@ -204,6 +282,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct CleanApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     var body: some Scene {
-        Window("Bersihkan Metadata", id: "main") { ContentView() }.defaultSize(width: 600, height: 580)
+        Window("Kupas Metadata", id: "main") { ContentView() }.defaultSize(width: 780, height: 720)
     }
 }
