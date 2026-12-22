@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bersihkan Metadata: hapus metadata foto dan video</title>
+<meta name="description" content="Aplikasi gratis untuk menghapus lokasi GPS, prompt, dan metadata lain dari foto dan video. Untuk Mac, Windows, dan browser.">
+<meta property="og:title" content="Bersihkan Metadata"><meta property="og:description" content="Hapus lokasi GPS, prompt, dan metadata lain dari foto dan video tanpa menurunkan kualitas.">
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--fg:#1a1d23;--dim:#565d69;--line:#dcdfe6;--ac:#1763d6}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1f24;--card:#272a31;--fg:#eef0f4;--dim:#a9afbb;--line:#3a3e47;--ac:#6ba6ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:56px 20px 24px}header{text-align:center}header img.i{width:88px;height:88px}
+h1{font-size:clamp(1.9rem,5vw,2.7rem);line-height:1.15;margin:12px 0;text-wrap:balance}h2{font-size:1.3rem;margin:48px 0 12px}
+.lead{max-width:36em;margin:0 auto 28px;color:var(--dim)}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.dl a{display:block;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;text-align:left}
+.dl b{display:block;font-size:1.05rem}.dl span{font-size:.9rem;color:var(--dim)}.dl a:hover{border-color:var(--ac)}
+.dl a.me{background:#1763d6;border-color:#1763d6;color:#fff}.dl a.me span{color:#e3edff}
+a{color:var(--ac)}:focus-visible{outline:3px solid var(--ac);outline-offset:3px;border-radius:12px}
+.shot{display:block;width:100%;max-width:620px;height:auto;margin:36px auto 0;border:1px solid var(--line);border-radius:12px}
+ul,ol{padding-left:1.3em;margin:0}li+li{margin-top:6px}details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px}details+details{margin-top:10px}
+summary{cursor:pointer;font-weight:600}details>*:not(summary){margin-top:10px}code{background:var(--bg);padding:2px 6px;border-radius:5px}
+footer{text-align:center;color:var(--dim);padding:32px 20px 40px;font-size:.95rem}
+</style></head><body><main>
+<header><img class="i" src="icon.png" alt="" width="88" height="88"><h1>Hapus metadata foto dan video</h1>
+<p class="lead">Bersihkan lokasi GPS, prompt, nama software, dan data tersembunyi lain sebelum file dibagikan. Gratis, dan kualitas gambarnya tidak berubah.</p></header>
+<nav class="dl" aria-label="Unduhan">
+<a data-os="win" href="https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/Bersihkan-Metadata-Windows.exe"><b>Unduh untuk Windows</b><span>Installer .exe, Windows 10 atau 11</span></a>
+<a data-os="mac" href="https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/Bersihkan-Metadata-Mac.dmg"><b>Unduh untuk Mac</b><span>File .dmg, macOS 13 atau lebih baru</span></a>
+<a data-os="web" href="app.html"><b>Pakai di browser</b><span>Tanpa instalasi, juga untuk Linux</span></a></nav>
+<img class="shot" src="tampilan.png" alt="Jendela aplikasi dengan area seret foto atau video dan daftar file yang sudah bersih">
+<h2>Yang perlu diketahui</h2>
+<ul><li>File diproses di perangkat Anda dan tidak diunggah ke mana pun.</li><li>File asli tidak diubah. Aplikasi membuat salinan berakhiran <code>_bersih</code>.</li>
+<li>Mendukung JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, dan WebM.</li>
+<li>Watermark tak terlihat seperti SynthID tidak dihapus. Tetap beri label pada konten AI jika platform mewajibkannya.</li></ul>
+<h2>Cara memasang</h2>
+<details data-os="win"><summary>Windows</summary><ol><li>Buka file .exe yang sudah diunduh.</li><li>Jika muncul “Windows protected your PC”, klik <b>More info</b>, lalu <b>Run anyway</b>. Peringatan ini muncul karena aplikasi belum memiliki sertifikat berbayar.</li><li>Ikuti langkah pemasangan. Hasil bersih disimpan di folder Downloads.</li></ol></details>
+<details data-os="mac"><summary>Mac</summary><ol><li>Buka file .dmg, lalu seret aplikasi ke folder Applications.</li><li>Jika macOS memblokirnya, buka System Settings &gt; Privacy &amp; Security, lalu klik <b>Open Anyway</b>. Ini terjadi karena aplikasi belum dinotarisasi Apple.</li><li>Untuk video, pasang ffmpeg lewat <a href="https://brew.sh">Homebrew</a>: <code>brew install ffmpeg</code>. Foto tidak memerlukannya. Tanpa ffmpeg, video bisa dibersihkan lewat versi browser.</li></ol></details>
+</main><footer>Dibuat oleh <a href="https://www.instagram.com/yogasonry">@yogasonry</a> · <a href="https://github.com/yogasonry/bersihkan-metadata">Kode sumber</a></footer>
+<script>
+const p=(navigator.userAgentData?.platform||navigator.platform||'')+navigator.userAgent,os=/iPhone|iPad|Android/i.test(p)?'web':/Win/i.test(p)?'win':/Mac/i.test(p)&&navigator.maxTouchPoints<2?'mac':'web';
+const a=document.querySelector(`.dl [data-os=${os}]`);a.classList.add('me');a.parentNode.prepend(a);const d=document.querySelector(`details[data-os=${os}]`);if(d)d.open=true;
+</script></body></html>
