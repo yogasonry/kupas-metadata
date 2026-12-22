@@ -6,7 +6,7 @@ Menghapus lokasi GPS, prompt AI, C2PA, dan data kamera dari foto dan video tanpa
 
 <picture><source srcset="aplikasi-gelap.png" media="(prefers-color-scheme: dark)"><img src="aplikasi-terang.png" width="640" alt="Tampilan aplikasi: area seret file dan daftar file yang sudah bersih"></picture>
 
-Format: JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM. Watermark tak terlihat seperti SynthID tidak dihapus.
+Format: JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM. Watermark tak terlihat seperti SynthID tidak dihapus. Teks subtitle dan bab di dalam MP4/MOV ikut dihapus, karena drone menyimpan lokasi GPS di sana.
 
 ## Isi repo
 
