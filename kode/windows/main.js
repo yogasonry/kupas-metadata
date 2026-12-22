@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, shell, Menu } = require('electron');
 const path = require('path'), fs = require('fs');
 const INSTAGRAM = 'https://www.instagram.com/yogasonry';
 let win, timer; const taken = new Set();
@@ -9,11 +9,11 @@ function freePath(name) {
   taken.add(out); return out;
 }
 function open() {
-  win = new BrowserWindow({ width: 780, height: 740, backgroundColor: nativeTheme.shouldUseDarkColors ? '#12211a' : '#e6f5dd', minWidth: 480, minHeight: 440, title: 'Bersihkan Metadata',
+  win = new BrowserWindow({ width: 780, height: 740, backgroundColor: '#efe3cf', minWidth: 480, minHeight: 520, title: 'Kupas Metadata',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (url === INSTAGRAM) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  win.webContents.session.setPermissionRequestHandler((_w, p, cb) => cb(p === 'clipboard-sanitized-write'));
   // Saved files go to Downloads; the folder opens once after the last one.
   win.webContents.session.on('will-download', (_e, item) => {
     const out = freePath(item.getFilename()); item.setSavePath(out);

@@ -1,9 +1,9 @@
 {
-  "name": "bersihkan-metadata",
-  "productName": "Bersihkan Metadata",
-  "version": "2.1.0",
+  "name": "kupas-metadata",
+  "productName": "Kupas Metadata",
+  "version": "2.2.0",
   "private": true,
-  "description": "Bersihkan Metadata",
+  "description": "Kupas Metadata",
   "author": "@yogasonry",
   "homepage": "https://www.instagram.com/yogasonry",
   "main": "main.js",
@@ -16,7 +16,8 @@
     "copyright": "Dibuat oleh @yogasonry",
     "files": [
       "main.js",
-      "index.html"
+      "index.html",
+      "lisensi-font/**"
     ],
     "electronLanguages": [
       "en-US",
@@ -33,7 +34,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Bersihkan-Metadata-${version}-Windows-Setup.${ext}"
+      "artifactName": "Kupas-Metadata-Windows.${ext}"
     }
   },
   "devDependencies": {
