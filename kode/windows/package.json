@@ -1,0 +1,43 @@
+{
+  "name": "bersihkan-metadata",
+  "productName": "Bersihkan Metadata",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Bersihkan Metadata",
+  "author": "@yogasonry",
+  "homepage": "https://www.instagram.com/yogasonry",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "local.bersihkan-metadata",
+    "copyright": "Dibuat oleh @yogasonry",
+    "files": [
+      "main.js",
+      "index.html"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "id"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Bersihkan-Metadata-${version}-Windows-Setup.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
