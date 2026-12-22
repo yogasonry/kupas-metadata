@@ -5,38 +5,82 @@
 <meta property="og:title" content="Bersihkan Metadata"><meta property="og:description" content="Hapus lokasi GPS, prompt, dan metadata lain dari foto dan video tanpa menurunkan kualitas.">
 <link rel="icon" href="icon.png">
 <style>
-:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--fg:#1a1d23;--dim:#565d69;--line:#dcdfe6;--ac:#1763d6}
-@media(prefers-color-scheme:dark){:root{--bg:#1d1f24;--card:#272a31;--fg:#eef0f4;--dim:#a9afbb;--line:#3a3e47;--ac:#6ba6ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,"Segoe UI",sans-serif}
-main{max-width:860px;margin:0 auto;padding:56px 20px 24px}header{text-align:center}header img.i{width:88px;height:88px}
-h1{font-size:clamp(1.9rem,5vw,2.7rem);line-height:1.15;margin:12px 0;text-wrap:balance}h2{font-size:1.3rem;margin:48px 0 12px}
-.lead{max-width:36em;margin:0 auto 28px;color:var(--dim)}
-.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.dl a{display:block;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);text-decoration:none;text-align:left}
-.dl b{display:block;font-size:1.05rem}.dl span{font-size:.9rem;color:var(--dim)}.dl a:hover{border-color:var(--ac)}
-.dl a.me{background:#1763d6;border-color:#1763d6;color:#fff}.dl a.me span{color:#e3edff}
-a{color:var(--ac)}:focus-visible{outline:3px solid var(--ac);outline-offset:3px;border-radius:12px}
-.shot{display:block;width:100%;max-width:620px;height:auto;margin:36px auto 0;border:1px solid var(--line);border-radius:12px}
-ul,ol{padding-left:1.3em;margin:0}li+li{margin-top:6px}details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px}details+details{margin-top:10px}
-summary{cursor:pointer;font-weight:600}details>*:not(summary){margin-top:10px}code{background:var(--bg);padding:2px 6px;border-radius:5px}
-footer{text-align:center;color:var(--dim);padding:32px 20px 40px;font-size:.95rem}
-</style></head><body><main>
-<header><img class="i" src="icon.png" alt="" width="88" height="88"><h1>Hapus metadata foto dan video</h1>
-<p class="lead">Bersihkan lokasi GPS, prompt, nama software, dan data tersembunyi lain sebelum file dibagikan. Gratis, dan kualitas gambarnya tidak berubah.</p></header>
-<nav class="dl" aria-label="Unduhan">
-<a data-os="win" href="https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/Bersihkan-Metadata-Windows.exe"><b>Unduh untuk Windows</b><span>Installer .exe, Windows 10 atau 11</span></a>
-<a data-os="mac" href="https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/Bersihkan-Metadata-Mac.dmg"><b>Unduh untuk Mac</b><span>File .dmg, macOS 13 atau lebih baru</span></a>
-<a data-os="web" href="app.html"><b>Pakai di browser</b><span>Tanpa instalasi, juga untuk Linux</span></a></nav>
-<img class="shot" src="tampilan.png" alt="Jendela aplikasi dengan area seret foto atau video dan daftar file yang sudah bersih">
-<h2>Yang perlu diketahui</h2>
-<ul><li>File diproses di perangkat Anda dan tidak diunggah ke mana pun.</li><li>File asli tidak diubah. Aplikasi membuat salinan berakhiran <code>_bersih</code>.</li>
-<li>Mendukung JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, dan WebM.</li>
-<li>Watermark tak terlihat seperti SynthID tidak dihapus. Tetap beri label pada konten AI jika platform mewajibkannya.</li></ul>
-<h2>Cara memasang</h2>
-<details data-os="win"><summary>Windows</summary><ol><li>Buka file .exe yang sudah diunduh.</li><li>Jika muncul “Windows protected your PC”, klik <b>More info</b>, lalu <b>Run anyway</b>. Peringatan ini muncul karena aplikasi belum memiliki sertifikat berbayar.</li><li>Ikuti langkah pemasangan. Hasil bersih disimpan di folder Downloads.</li></ol></details>
-<details data-os="mac"><summary>Mac</summary><ol><li>Buka file .dmg, lalu seret aplikasi ke folder Applications.</li><li>Jika macOS memblokirnya, buka System Settings &gt; Privacy &amp; Security, lalu klik <b>Open Anyway</b>. Ini terjadi karena aplikasi belum dinotarisasi Apple.</li><li>Untuk video, pasang ffmpeg lewat <a href="https://brew.sh">Homebrew</a>: <code>brew install ffmpeg</code>. Foto tidak memerlukannya. Tanpa ffmpeg, video bisa dibersihkan lewat versi browser.</li></ol></details>
+:root{color-scheme:light dark;--bg:#eef2f7;--card:#fff;--fg:#0e1626;--dim:#505b6e;--line:#d3dbe6;--ac:#1560d4;--soft:#dfe9f9;--ease:cubic-bezier(.2,.8,.2,1)}
+@media(prefers-color-scheme:dark){:root{--bg:#0d131e;--card:#162032;--fg:#edf2fb;--dim:#a2aec2;--line:#29364c;--ac:#7db1ff;--soft:#1b2b47}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.w{max-width:1120px;margin:0 auto;padding:0 24px}a{color:var(--ac)}:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+nav.w{display:flex;align-items:center;justify-content:space-between;padding-block:20px;gap:16px;white-space:nowrap}nav b{display:flex;align-items:center;gap:10px}nav img{width:34px;height:34px}nav a{text-decoration:none;font-size:.95rem}
+h1{font-size:clamp(2.5rem,5.6vw,4.3rem);line-height:1.02;letter-spacing:-.035em;font-weight:800;margin:0 0 20px;text-wrap:balance}
+h2{font-size:clamp(1.6rem,3vw,2.2rem);letter-spacing:-.02em;line-height:1.15;margin:0 0 24px}
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:64px;align-items:center;padding-block:48px 88px}
+.lead{color:var(--dim);font-size:1.12rem;max-width:32em;margin:0 0 30px}
+/* download control */
+.get{max-width:460px}
+.os{position:relative;display:grid;grid-template-columns:repeat(3,1fr);background:var(--soft);border-radius:14px;padding:4px;margin-bottom:12px}
+.os i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);background:var(--card);border-radius:10px;box-shadow:0 1px 4px #0e162626;transition:transform .35s var(--ease)}
+.os button{position:relative;font:inherit;font-size:.95rem;font-weight:600;min-height:44px;border:0;background:none;color:var(--dim);border-radius:10px;cursor:pointer;transition:color .2s}.os button[aria-pressed=true]{color:var(--fg)}
+#go{position:relative;display:flex;align-items:center;gap:16px;padding:16px 22px;min-height:80px;border-radius:18px;background:#1560d4;color:#fff;text-decoration:none;overflow:hidden;transition:transform .25s var(--ease),box-shadow .25s,background .2s;box-shadow:0 10px 26px -10px #1560d4b3}
+#go:hover{transform:translateY(-2px);background:#0f55c2;box-shadow:0 16px 32px -10px #1560d4cc}#go:active{transform:scale(.985)}
+#go .ic{flex:none;width:46px;height:46px;border-radius:50%;background:#ffffff26;display:grid;place-items:center}#go svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#go .ar{transition:transform .3s var(--ease)}#go:hover .ar{animation:dip .8s var(--ease) infinite}#go[data-os=web]:hover .ar{animation:none;transform:translateX(3px)}
+@keyframes dip{0%,100%{transform:none}50%{transform:translateY(3px)}}
+#go .tx{display:block;min-width:0}#go strong{display:block;font-size:1.2rem;line-height:1.3}#go small{font-size:.9rem;color:#dbe8ff}
+#go.swap .tx,#go.swap svg{animation:in .35s var(--ease)}@keyframes in{from{opacity:0;transform:translateY(8px)}}
+#go.ok{background:#14713d;box-shadow:0 10px 26px -10px #14713db3}
+#steps{margin:14px 0 0;color:var(--dim);font-size:.95rem;min-height:1.6em}
+/* metadata demo */
+.demo{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:14px;box-shadow:0 30px 60px -34px #0e162680}
+.demo svg.pic{display:block;width:100%;height:auto;border-radius:16px}
+.meta{list-style:none;margin:12px 6px 4px;padding:0}.meta li{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.93rem}
+.meta li>span:first-child{color:var(--dim)}.meta .v{position:relative;text-align:right;overflow-wrap:anywhere}
+.meta .v em{font-style:normal;transition:opacity .35s,filter .35s;transition-delay:calc(var(--n)*90ms)}.meta .v::after{content:"kosong";position:absolute;right:0;top:0;color:var(--dim);opacity:0;transition:opacity .35s;transition-delay:calc(var(--n)*90ms + 120ms)}
+.clean .v em{opacity:0;filter:blur(6px)}.clean .v::after{opacity:1}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 6px 4px}.bar span{font-size:.9rem;color:var(--dim)}
+.bar button{font:inherit;font-weight:600;font-size:.93rem;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--fg);cursor:pointer}
+section{padding-block:72px;border-top:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:36px 56px}.facts h3{margin:0 0 6px;font-size:1.15rem}.facts p{margin:0;color:var(--dim)}
+.app{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:center}.app img{width:100%;height:auto;border-radius:18px;border:1px solid var(--line)}.app p{color:var(--dim);margin:0 0 12px}
+.how{display:grid;grid-template-columns:1fr 1fr;gap:20px}.how div{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px 26px;transition:border-color .3s}.how div.on{border-color:var(--ac)}.how h3{margin:0 0 10px}.how ol{margin:0;padding-left:1.25em}.how li+li{margin-top:8px}
+code{background:var(--soft);padding:2px 7px;border-radius:6px;font-size:.92em}
+footer{border-top:1px solid var(--line);padding:32px 24px 48px;text-align:center;color:var(--dim)}
+@media(max-width:860px){.hero,.app,.how{grid-template-columns:1fr;gap:40px}.hero{padding-block:24px 64px}.facts{grid-template-columns:1fr;gap:28px}section{padding-block:56px}.get{max-width:none}.how{gap:16px}}
+@media(max-width:480px){.w{padding-inline:20px}nav b{font-size:.95rem}nav a{font-size:.88rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style></head><body>
+<nav class="w" aria-label="Utama"><b><img src="icon.png" alt="">Bersihkan Metadata</b><a href="#pasang">Cara memasang</a></nav>
+<main>
+<div class="w hero"><div>
+<h1>Foto Anda menyimpan lebih dari gambar</h1>
+<p class="lead">Lokasi, waktu, nama software, sampai prompt bisa ikut terkirim. Hapus semuanya dari foto dan video sebelum dibagikan. Gratis, dan kualitasnya tetap sama.</p>
+<div class="get"><div class="os" role="group" aria-label="Pilih sistem"><i></i><button data-os="win">Windows</button><button data-os="mac">Mac</button><button data-os="web">Browser</button></div>
+<a id="go" href="https://github.com/yogasonry/bersihkan-metadata/releases/latest"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ar" d="M12 4v11m-5-5 5 5 5-5"/><path class="ln" d="M5 20h14"/></svg></span><span class="tx"><strong>Unduh aplikasi</strong><small>Windows dan Mac</small></span></a>
+<p id="steps" role="status"></p></div></div>
+<div class="demo" id="demo"><svg class="pic" viewBox="0 0 480 280" role="img" aria-label="Contoh foto: matahari terbenam di pantai"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2b4c8f"/><stop offset=".6" stop-color="#e58a6f"/><stop offset="1" stop-color="#ffd08a"/></linearGradient><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d98a72"/><stop offset="1" stop-color="#1d3a6b"/></linearGradient></defs><path fill="url(#s)" d="M0 0h480v180H0z"/><circle cx="318" cy="150" r="34" fill="#fff0c9"/><path fill="#3b4778" d="M0 180 92 104l46 38 34-22 88 60z"/><path fill="url(#l)" d="M0 180h480v100H0z"/><path stroke="#ffe3b0" stroke-width="3" stroke-linecap="round" opacity=".75" d="M286 194h64m-50 14h40m-54 16h66m-42 16h24"/><path fill="#142444" d="M0 280v-34c70-22 150-10 230 34z"/></svg>
+<ul class="meta"><li style="--n:0"><span>Lokasi</span><span class="v"><em>8.7180° S, 115.1686° E</em></span></li><li style="--n:1"><span>Diambil</span><span class="v"><em>14 Des 2026, 18.21</em></span></li><li style="--n:2"><span>Software</span><span class="v"><em>AI Image Generator</em></span></li><li style="--n:3"><span>Prompt</span><span class="v"><em>pantai saat senja, sinematik</em></span></li></ul>
+<div class="bar"><span id="st">Contoh sebelum dibersihkan</span><button id="tg">Bersihkan</button></div></div></div>
+<section><div class="w"><h2>Dibuat untuk file yang akan Anda bagikan</h2><div class="facts">
+<div><h3>Tetap di perangkat Anda</h3><p>File diproses secara lokal dan tidak diunggah ke mana pun.</p></div>
+<div><h3>Kualitas tidak berubah</h3><p>Gambar dan suara disalin apa adanya, tanpa kompresi ulang.</p></div>
+<div><h3>File asli aman</h3><p>Hasilnya berupa salinan baru dengan akhiran <code>_bersih</code>.</p></div>
+<div><h3>Foto dan video</h3><p>JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, dan WebM.</p></div></div></div></section>
+<section><div class="w app"><div><h2>Seret, tunggu sebentar, simpan</h2><p>Masukkan banyak file sekaligus dan lihat status masing-masing.</p><p>Watermark tak terlihat seperti SynthID tidak dihapus. Tetap beri label pada konten AI jika platform mewajibkannya.</p></div><img src="tampilan.png" width="1520" height="1376" loading="lazy" alt="Jendela aplikasi dengan area seret dan dua foto yang sudah bersih"></div></section>
+<section id="pasang"><div class="w"><h2>Cara memasang</h2><div class="how">
+<div data-os="win"><h3>Windows</h3><ol><li>Buka file .exe yang sudah diunduh.</li><li>Jika muncul “Windows protected your PC”, klik <b>More info</b>, lalu <b>Run anyway</b>. Peringatan ini muncul karena aplikasi belum memiliki sertifikat berbayar.</li><li>Ikuti langkah pemasangan. Hasil bersih disimpan di folder Downloads.</li></ol></div>
+<div data-os="mac"><h3>Mac</h3><ol><li>Buka file .dmg, lalu seret aplikasi ke Applications.</li><li>Jika macOS memblokirnya, buka System Settings &gt; Privacy &amp; Security, lalu klik <b>Open Anyway</b>. Aplikasi ini belum dinotarisasi Apple.</li><li>Untuk video, pasang ffmpeg lewat <a href="https://brew.sh">Homebrew</a>: <code>brew install ffmpeg</code>. Tanpa ffmpeg, pakai versi browser.</li></ol></div></div></div></section>
 </main><footer>Dibuat oleh <a href="https://www.instagram.com/yogasonry">@yogasonry</a> · <a href="https://github.com/yogasonry/bersihkan-metadata">Kode sumber</a></footer>
 <script>
-const p=(navigator.userAgentData?.platform||navigator.platform||'')+navigator.userAgent,os=/iPhone|iPad|Android/i.test(p)?'web':/Win/i.test(p)?'win':/Mac/i.test(p)&&navigator.maxTouchPoints<2?'mac':'web';
-const a=document.querySelector(`.dl [data-os=${os}]`);a.classList.add('me');a.parentNode.prepend(a);const d=document.querySelector(`details[data-os=${os}]`);if(d)d.open=true;
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s),base='https://github.com/yogasonry/bersihkan-metadata/releases/latest/download/';
+const OS={win:{t:'Unduh untuk Windows',m:'Windows 10 atau 11',size:'108 MB',f:'Bersihkan-Metadata-Windows.exe'},mac:{t:'Unduh untuk Mac',m:'macOS 13 atau lebih baru',size:'0,8 MB',f:'Bersihkan-Metadata-Mac.dmg'},web:{t:'Buka di browser',m:'Tanpa instalasi, juga untuk Linux dan HP'}};
+const down='M12 4v11m-5-5 5 5 5-5',right='M5 12h14m-5-5 5 5-5 5',check='M6 12.5l4 4 8-9';let cur,timer;
+const go=$('#go'),paint=()=>{const o=OS[cur];go.querySelector('strong').textContent=o.t;go.querySelector('small').textContent=o.size?`${o.m} · ${o.size}`:o.m;$('.ar').setAttribute('d',cur==='web'?right:down);$('.ln').style.display=cur==='web'?'none':''};
+function pick(os){clearTimeout(timer);cur=os;const o=OS[os];go.dataset.os=os;go.href=o.f?base+o.f:'app.html';go.classList.remove('ok','swap');void go.offsetWidth;go.classList.add('swap');paint();$('#steps').textContent='';
+$$('.os button').forEach((b,i)=>{const on=b.dataset.os===os;b.setAttribute('aria-pressed',on);if(on)$('.os i').style.transform=`translateX(${i*100}%)`});$$('.how div').forEach(d=>d.classList.toggle('on',d.dataset.os===os))}
+$$('.os button').forEach(b=>b.onclick=()=>pick(b.dataset.os));
+go.addEventListener('click',()=>{if(cur==='web')return;clearTimeout(timer);go.classList.add('ok');go.querySelector('strong').textContent='Unduhan dimulai';go.querySelector('small').textContent='Cek folder Downloads';$('.ar').setAttribute('d',check);$('.ln').style.display='none';
+$('#steps').innerHTML=(cur==='win'?'Setelah selesai, buka file .exe. ':'Setelah selesai, buka file .dmg. ')+'<a href="#pasang">Lihat cara memasang</a>';timer=setTimeout(()=>{go.classList.remove('ok');paint()},6000)});
+const p=(navigator.userAgentData?.platform||navigator.platform||'')+' '+navigator.userAgent;pick(/iPhone|iPad|Android/i.test(p)?'web':/Win/i.test(p)?'win':/Mac/i.test(p)&&navigator.maxTouchPoints<2?'mac':'web');
+// Real file sizes from the newest release; the built-in values stay if this fails.
+fetch('https://api.github.com/repos/yogasonry/bersihkan-metadata/releases/latest').then(r=>r.ok?r.json():0).then(r=>{if(!r)return;for(const a of r.assets)for(const o of Object.values(OS))if(o.f===a.name)o.size=(a.size/1048576).toLocaleString('id',{maximumFractionDigits:a.size>1e7?0:1})+' MB';if(!go.classList.contains('ok'))paint()}).catch(()=>{});
+const demo=$('#demo'),clean=v=>{demo.classList.toggle('clean',v);$('#tg').textContent=v?'Tampilkan lagi':'Bersihkan';$('#st').textContent=v?'Contoh setelah dibersihkan':'Contoh sebelum dibersihkan'};$('#tg').onclick=()=>clean(!demo.classList.contains('clean'));
 </script></body></html>
