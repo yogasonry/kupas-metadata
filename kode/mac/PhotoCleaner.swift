@@ -169,9 +169,21 @@ enum PhotoCleaner {
         }
         let top = try boxes(src, 0, src.count)
         guard let meta = top.first(where: { $0.type == "meta" }) else { throw CleanError("Varian HEIC/AVIF ini belum didukung") }
-        for x in top where x.type == "uuid" {
-            b.replaceSubrange((x.start+4)..<(x.start+8), with: Array("free".utf8))
-            try wipe(x.body, x.end)
+        func free(_ x: Box) throws { b.replaceSubrange((x.start+4)..<(x.start+8), with: Array("free".utf8)); try wipe(x.body, x.end) }
+        func scrub(_ x: Box) throws {                            // moving AVIF/HEIC: dates and user data
+            for y in try boxes(src, x.body, x.end) {
+                switch y.type {
+                case "udta", "meta", "uuid": try free(y)
+                case "mvhd", "tkhd", "mdhd": try wipe(y.body + 4, y.body + (try be(src, y.body, 1) == 1 ? 20 : 12))
+                case "trak", "mdia": try scrub(y)
+                default: break
+                }
+            }
+        }
+        // Phones append private data after the picture (Samsung sefd, motion photos), so only known boxes stay.
+        for x in top {
+            if !["ftyp", "styp", "meta", "moov", "moof", "mdat", "mfra", "sidx", "ssix", "prft", "wide", "pdin"].contains(x.type) { try free(x) }
+            else if x.type == "moov" { try scrub(x) }
         }
         let kids = try boxes(src, meta.body + 4, meta.end)
         var targets = Set<Int>(), exif = Set<Int>()
