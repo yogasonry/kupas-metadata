@@ -98,11 +98,17 @@ globalThis.MetaClean = (() => {
   }
   const free = (b, x) => { b.set(enc('free'), x.start+4); b.fill(0, x.body, x.end); };
 
+  // Phones append private data after the picture or video (Samsung sefd, motion photos), so only known boxes stay.
+  const MEDIA = ['ftyp','styp','meta','moov','moof','mdat','mfra','sidx','ssix','prft','wide','pdin'];
+  const times = (b, x) => b.fill(0, x.body+4, x.body + (b[x.body] === 1 ? 20 : 12));
+  const scrub = (b, x) => { for (const y of boxes(b, x.body, x.end)) {     // moving AVIF/HEIC: dates and user data
+    if (['udta','meta','uuid'].includes(y.type)) free(b, y); else if (['mvhd','tkhd','mdhd'].includes(y.type)) times(b, y); else if (['trak','mdia'].includes(y.type)) scrub(b, y); } };
+
   function heif(src) {
     const b = src.slice(), top = boxes(src, 0, src.length), meta = top.find(x => x.type === 'meta');
     const no = () => bad('Varian HEIC/AVIF ini belum didukung');
     if (!meta) no();
-    top.filter(x => x.type === 'uuid').forEach(x => free(b, x));
+    for (const x of top) if (!MEDIA.includes(x.type)) free(b, x); else if (x.type === 'moov') scrub(b, x);
     const kids = boxes(src, meta.body+4, meta.end), kid = t => kids.find(x => x.type === t), target = new Map();
     const iinf = kid('iinf');
     if (iinf) for (const e of boxes(src, iinf.body + 4 + (src[iinf.body] === 0 ? 2 : 4), iinf.end)) {
@@ -156,16 +162,16 @@ globalThis.MetaClean = (() => {
     }
     const mv = top.find(x => x.type === 'moov'); if (!mv) bad('Video tidak punya indeks (moov)');
     const patches = [];
-    for (const x of top) if (['uuid','udta','meta','free','skip'].includes(x.type)) {
+    for (const x of top) if (x.type === 'meta' || !MEDIA.includes(x.type)) {
       patches.push({ s: x.start+4, bytes: enc('free') }); if (x.end > x.body) patches.push({ s: x.body, e: x.end });
     }
     const b = await read(f, mv.start, mv.end), h = mv.body - mv.start, kids = boxes(b, h, b.length);
-    const JUNK = ['udta','meta','uuid','free','skip'], times = x => b.fill(0, x.body+4, x.body + (b[x.body] === 1 ? 20 : 12));
+    const JUNK = ['udta','meta','uuid','free','skip'];
     if (kids.some(x => x.type === 'cmov')) bad('Video dengan indeks terkompresi belum didukung');
     const fragmented = kids.some(x => x.type === 'mvex'), wipe = []; let vids = 0;
     for (const x of kids) {
       if (JUNK.includes(x.type)) free(b, x);
-      else if (x.type === 'mvhd') times(x);
+      else if (x.type === 'mvhd') times(b, x);
       else if (x.type === 'trak') {
         const tk = boxes(b, x.body, x.end), mdia = tk.find(y => y.type === 'mdia'); if (!mdia) bad();
         const md = boxes(b, mdia.body, mdia.end), hd = md.find(y => y.type === 'hdlr'), minf = md.find(y => y.type === 'minf');
@@ -186,8 +192,8 @@ globalThis.MetaClean = (() => {
           free(b, x); continue;
         }
         if (kind === 'vide') vids++;
-        for (const y of tk) { if (JUNK.includes(y.type) || y.type === 'tref') free(b, y); if (y.type === 'tkhd') times(y); }
-        for (const y of md) { if (JUNK.includes(y.type)) free(b, y); if (y.type === 'mdhd') times(y); }
+        for (const y of tk) { if (JUNK.includes(y.type) || y.type === 'tref') free(b, y); if (y.type === 'tkhd') times(b, y); }
+        for (const y of md) { if (JUNK.includes(y.type)) free(b, y); if (y.type === 'mdhd') times(b, y); }
         for (const y of [hd, ...mi.filter(z => z.type === 'hdlr')]) b.fill(0, y.body+24, y.end);
         const sd = get('stsd');
         if (kind === 'vide' && sd) for (const e of boxes(b, sd.body+8, sd.end)) if (e.end >= e.start+82) b.fill(0, e.start+50, e.start+82);
@@ -247,7 +253,7 @@ globalThis.MetaClean = (() => {
       }
       i = x.end;
     }
-    return patch(f, P);
+    return patch(f.slice(0, end), P);                              // drops anything appended after the video
   }
 
   async function verify(blob) {
