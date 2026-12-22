@@ -1,0 +1,30 @@
+{
+ "id": "/app",
+ "name": "Bersihkan Metadata",
+ "short_name": "Bersihkan",
+ "description": "Hapus metadata foto dan video langsung di perangkat Anda.",
+ "lang": "id",
+ "start_url": "/app",
+ "scope": "/app",
+ "display": "standalone",
+ "background_color": "#e6f5dd",
+ "theme_color": "#e6f5dd",
+ "icons": [
+  {
+   "src": "/pwa-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/pwa-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/pwa-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
