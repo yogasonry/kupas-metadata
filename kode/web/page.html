@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Bersihkan Metadata</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fe5'/%3E%3Cpath d='M16 7v12m-5-5 5 5 5-5M8 24h16' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--fg:#1a1d23;--dim:#5d6470;--line:#dfe2e8;--ac:#1763d6;--bad:#c02b2b;--ok:#1b8745}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1f24;--card:#272a31;--fg:#eef0f4;--dim:#a3a9b5;--line:#3a3e47;--ac:#6ba6ff;--bad:#ff8080;--ok:#5fd08a}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+main{width:100%;max-width:680px;margin:0 auto;padding:32px 16px 16px;flex:1}h1{font-size:1.5rem;margin:0 0 16px}
+#drop{border:2px dashed var(--ac);border-radius:14px;padding:44px 20px;text-align:center;background:color-mix(in srgb,var(--ac) 6%,transparent)}
+#drop.over{background:color-mix(in srgb,var(--ac) 18%,transparent)}#drop h2{font-size:1.25rem;margin:0 0 6px}p{margin:0 0 14px;color:var(--dim)}
+button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button.main{background:#1763d6;border-color:#1763d6;color:#fff}:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+ul{list-style:none;margin:16px 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}li{display:flex;gap:12px;align-items:center;padding:10px 14px}li+li{border-top:1px solid var(--line)}
+li div{flex:1;min-width:0}li b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}li span{font-size:.875rem;color:var(--dim)}li.ok span{color:var(--ok)}li.bad span{color:var(--bad)}
+#bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#sum{flex:1;color:var(--dim)}[hidden]{display:none!important}
+.note{font-size:.875rem;margin:20px 0 0}footer{text-align:center;padding:16px;color:var(--dim);font-size:.9rem}a{color:var(--ac)}
+</style></head><body><main>
+<h1>Bersihkan Metadata</h1>
+<section id="drop"><h2>Seret foto atau video ke sini</h2><p>JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM</p>
+<button class="main" id="pick">Pilih file…</button><input type="file" id="file" multiple hidden></section>
+<ul id="list" hidden></ul>
+<div id="bar" hidden><span id="sum" role="status"></span><button id="clear">Kosongkan daftar</button><button class="main" id="all">Simpan semua</button></div>
+<p class="note">File diproses di perangkat Anda dan tidak diunggah ke mana pun. File asli tidak diubah. Watermark tak terlihat seperti SynthID tidak dihapus.</p>
+</main><footer>Dibuat oleh <a href="https://www.instagram.com/yogasonry" target="_blank" rel="noopener noreferrer">@yogasonry</a></footer>
+<script>/*CORE*/</script>
+<script>
+const $ = i => document.getElementById(i), items = []; let running = false;
+$('file').accept = MetaClean.accept;
+const save = it => { const u = URL.createObjectURL(it.out), a = document.createElement('a'); a.href = u; a.download = MetaClean.outName(it.file.name); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 600000); };
+function draw() {
+  $('list').hidden = $('bar').hidden = !items.length; $('list').replaceChildren(...items.map(it => {
+    const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = it.file.name; b.title = it.file.name; li.className = it.out ? 'ok' : it.err ? 'bad' : '';
+    s.textContent = it.out ? 'Bersih, siap disimpan' : it.err || (it.busy ? 'Membersihkan…' : 'Menunggu'); d.append(b, s); li.append(d);
+    if (it.out) { const k = document.createElement('button'); k.textContent = 'Simpan'; k.setAttribute('aria-label', 'Simpan ' + it.file.name); k.onclick = () => save(it); li.append(k); }
+    return li; }));
+  const ok = items.filter(i => i.out).length, no = items.filter(i => i.err).length;
+  $('sum').textContent = `${ok} dari ${items.length} selesai` + (no ? `, ${no} gagal` : ''); $('all').disabled = running || !ok; $('clear').disabled = running;
+}
+async function add(files) {
+  items.push(...[...files].map(file => ({ file }))); draw(); if (running) return; running = true;
+  for (let it; it = items.find(i => !i.out && !i.err);) {
+    it.busy = true; draw(); await new Promise(r => setTimeout(r));
+    try { it.out = await MetaClean.clean(it.file, it.file.name); } catch (e) { it.err = e.message || 'Gagal'; }
+  }
+  running = false; draw();
+}
+$('pick').onclick = () => $('file').click(); $('file').onchange = e => { add(e.target.files); e.target.value = ''; };
+$('clear').onclick = () => { items.length = 0; draw(); };
+$('all').onclick = async () => { for (const it of items.filter(i => i.out)) { save(it); await new Promise(r => setTimeout(r, 400)); } };
+let depth = 0; const over = v => $('drop').classList.toggle('over', v);
+addEventListener('dragenter', e => { e.preventDefault(); depth++; over(true); }); addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; over(false); } });
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); depth = 0; over(false); add(e.dataTransfer.files); });
+</script></body></html>
