@@ -7,8 +7,8 @@
  "start_url": "/app",
  "scope": "/app",
  "display": "standalone",
- "background_color": "#e6f5dd",
- "theme_color": "#e6f5dd",
+ "background_color": "#cfae82",
+ "theme_color": "#cfae82",
  "icons": [
   {
    "src": "/pwa-192.png",
