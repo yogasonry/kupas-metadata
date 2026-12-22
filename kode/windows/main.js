@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu } = require('electron');
+const { app, BrowserWindow, shell, Menu, nativeTheme } = require('electron');
 const path = require('path'), fs = require('fs');
 const INSTAGRAM = 'https://www.instagram.com/yogasonry';
 let win, timer; const taken = new Set();
@@ -9,7 +9,7 @@ function freePath(name) {
   taken.add(out); return out;
 }
 function open() {
-  win = new BrowserWindow({ width: 760, height: 720, minWidth: 480, minHeight: 440, title: 'Bersihkan Metadata',
+  win = new BrowserWindow({ width: 780, height: 740, backgroundColor: nativeTheme.shouldUseDarkColors ? '#12211a' : '#e6f5dd', minWidth: 480, minHeight: 440, title: 'Bersihkan Metadata',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (url === INSTAGRAM) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', e => e.preventDefault());
