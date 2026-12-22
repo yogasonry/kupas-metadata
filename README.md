@@ -1,4 +1,4 @@
-# Bersihkan Metadata
+# Kupas Metadata
 
 Menghapus GPS, prompt, C2PA, dan metadata lain dari foto dan video tanpa kompresi ulang. Dibuat oleh [@yogasonry](https://www.instagram.com/yogasonry).
 

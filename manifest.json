@@ -1,7 +1,7 @@
 {
  "id": "/app",
- "name": "Bersihkan Metadata",
- "short_name": "Bersihkan",
+ "name": "Kupas Metadata",
+ "short_name": "Kupas",
  "description": "Hapus metadata foto dan video langsung di perangkat Anda.",
  "lang": "id",
  "start_url": "/app",
