@@ -11,7 +11,8 @@ const js = async x => { const r = await send('Runtime.evaluate', { expression: x
 const shot = async n => { const r = await send('Page.captureScreenshot'); fs.writeFileSync(`hasil/${n}.png`, Buffer.from(r.data, 'base64')); };
 await wait(1500);
 if (mode === 'pakai') {
-  cek('garis atas tampil', await js("!$('atas').hidden && document.body.classList.contains('jendela')")); await shot('awal'); desk('layar');
+  cek('garis atas tampil', await js("!$('tombol').hidden && document.body.classList.contains('jendela')")); await shot('awal'); desk('layar');
+  await js('navigator.share = undefined'); { const [x, y] = JSON.parse(await js("(() => { const r = $('bagi').getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()")); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); } await wait(400); const tersalin = execFileSync('powershell', ['-Command', 'Get-Clipboard']).toString().trim(); cek('bagikan menyalin tautan', (await js("$('kabar').textContent")) === 'Tautan disalin' && tersalin === 'https://kupasmeta.pages.dev', tersalin);
   const [x, y] = JSON.parse(await js("(() => { const r = $('salak').getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height * .6]); })()"));
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(600); cek('teks salak', (await js("getComputedStyle($('ajak')).opacity")) === '1'); await shot('teks-salak'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 300 });
   const kotak = await js("[screenX, screenY, innerWidth, innerHeight, screen.availWidth, screen.availHeight].join()"), [kx, ky, kw, kh, aw, ah] = kotak.split(',').map(Number); cek('jendela muat di layar', kx >= 0 && ky >= 0 && kx + kw <= aw && ky + kh <= ah, kotak);
