@@ -37,6 +37,8 @@ if (mode === 'pakai') {
   await js("setTimeout(() => document.querySelector('[data-aksi=tutup]').click(), 200)"); await wait(600);
 } else {
   for (let i = 0; i < 20 && await js("$('baru').hidden"); i++) await wait(500); cek('kabar versi', (await js("$('versi').textContent")) === 'Versi 9.0 sudah ada.'); await shot('versi');
-  await js("$('perbarui').click()"); if (mode === 'buruk') { await wait(4000); cek('ditolak', (await js("$('versi').textContent"))?.includes('belum berhasil')); }
+  await js("window.jejak=[];new MutationObserver(()=>jejak.push([$('kemajuan').value,$('kemajuan').hidden,$('versi').textContent])).observe($('baru'),{subtree:true,childList:true,attributes:true});$('perbarui').click()");
+  if (mode === 'baik') { let g = []; for (let i = 0; i < 60; i++) { await wait(100); try { g = await js('jejak') ?? g; } catch { break; } if (g.some(x => x[2].startsWith('Memasang'))) break; } const p = [...new Set(g.filter(x => !x[1] && x[2].startsWith('Mengunduh')).map(x => x[0]))]; cek('bar unduhan bergerak', p.length > 3 && p.every((x, i) => !i || x > p[i - 1]), p.join(' ')); cek('kabar memasang', g.some(x => x[2].startsWith('Memasang versi 9.0'))); await Promise.race([shot('memasang'), wait(800)]).catch(() => {}); }
+  if (mode === 'buruk') { await wait(4000); cek('ditolak', (await js("$('versi').textContent"))?.includes('belum berhasil')); }
 }
 process.exit(bad ? 1 : 0);
