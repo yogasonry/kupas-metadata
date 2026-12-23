@@ -1,24 +1,47 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The app is written in Indonesian; English comes from the list shared with the web version.
+let kamus: [String: String] = Bundle.main.url(forResource: "bahasa", withExtension: "json").flatMap { try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: $0)) } ?? [:]
+func t(_ s: String, _ v: String...) -> String {
+    var s = UserDefaults.standard.string(forKey: "bahasa") == "en" ? kamus[s] ?? s : s
+    for x in v { if let r = s.range(of: "{}") { s.replaceSubrange(r, with: x) } }
+    return s
+}
+func kata(_ s: String) -> String { s.hasPrefix("Kamera ") ? t("Kamera {}", String(s.dropFirst(7))) : t(s) }
+
+/// What to keep, how to name results, and where they go. Stored on this Mac only.
+enum Atur {
+    static let pilihan = [("lokasi", "Lokasi"), ("kamera", "Kamera"), ("tanggal", "Tanggal"), ("pembuat", "Nama pembuat")]
+    private static let d = UserDefaults.standard
+    static var simpan: [String] { get { d.stringArray(forKey: "simpan") ?? [] } set { d.set(newValue, forKey: "simpan") } }
+    static var akhiran: String { get { d.string(forKey: "akhiran") ?? "_bersih" } set { d.set(newValue, forKey: "akhiran") } }
+    static var jumlah: Int { get { d.integer(forKey: "jumlah") } set { d.set(newValue, forKey: "jumlah") } }
+    static func folder(_ k: String) -> URL? { d.string(forKey: k).map { URL(fileURLWithPath: $0, isDirectory: true) } }
+    static func setFolder(_ k: String, _ u: URL?) { d.set(u?.path, forKey: k) }
+}
+
 struct Item: Identifiable {
     enum State { case waiting, checking, ready, working, done(URL), failed(String) }
     let id = UUID()
     let url: URL
     var state: State = .waiting
     var found: Found?
+    var kept: [String] = []
+    var auto = false                                             // cleaned without waiting for the button
+    var folder: URL?
     var isReady: Bool { if case .ready = state { return true }; return false }
     var hasAI: Bool { !(found?.ai.isEmpty ?? true) }
+    var traces: String { hasAI ? t("Ada jejak AI: {}", found!.ai.map(kata).joined(separator: ", ")) : t("Nggak ada jejak AI di metadata") }
     var story: String? {
         guard let f = found else { return nil }
         switch state {
         case .failed: return nil
         case .done:
-            let all = (f.ai.isEmpty ? [] : ["jejak AI (" + f.ai.joined(separator: ", ") + ")"]) + f.data
-            return all.isEmpty ? "Nggak ada metadata yang perlu dihapus" : "Terhapus: " + all.joined(separator: ", ")
+            let gone = (f.ai.isEmpty ? [] : [t("jejak AI ({})", f.ai.map(kata).joined(separator: ", "))]) + f.data.filter { !kept.contains($0) }.map(kata)
+            return [gone.isEmpty ? (kept.isEmpty ? t("Nggak ada metadata yang perlu dihapus") : "") : t("Terhapus: {}", gone.joined(separator: ", ")), kept.isEmpty ? "" : t("Masih ada, sesuai pilihanmu: {}", kept.map(kata).joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: ". ")
         default:
-            let ai = f.ai.isEmpty ? "Nggak ada jejak AI di metadata" : "Ada jejak AI: " + f.ai.joined(separator: ", ")
-            return f.data.isEmpty ? ai : ai + ". Data lain: " + (f.data == ["Data lain"] ? "catatan software" : f.data.joined(separator: ", "))
+            return traces + (f.data.isEmpty ? "" : ". " + t("Data lain: {}", f.data == ["Data lain"] ? t("catatan software") : f.data.map(kata).joined(separator: ", ")))
         }
     }
 }
@@ -27,22 +50,24 @@ struct Item: Identifiable {
     static let shared = Store()
     @Published var items: [Item] = []
     @Published private(set) var cleaned = 0
+    @Published var settings = false
+    @Published var detail: Item?
     private var running = false
+    private var results = Set<URL>()                              // written by this app, so never "new" in the automatic folder
 
     var busy: Bool { items.contains { switch $0.state { case .waiting, .checking, .working: return true; default: return false } } }
     var ready: [Item] { items.filter(\.isReady) }
     var outputs: [URL] { items.compactMap { if case .done(let u) = $0.state { return u }; return nil } }
     var failures: Int { items.filter { if case .failed = $0.state { return true }; return false }.count }
 
-    func add(_ urls: [URL]) {
+    func add(_ urls: [URL], auto: Bool = false, into folder: URL? = nil) {
         for u in urls {
             var isDir: ObjCBool = false
             FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir)
             if isDir.boolValue {
                 let kids = (try? FileManager.default.contentsOfDirectory(at: u, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-                items += kids.filter { Cleaner.isPhoto($0) || Cleaner.isVideo($0) }
-                    .sorted { $0.lastPathComponent < $1.lastPathComponent }.map { Item(url: $0) }
-            } else { items.append(Item(url: u)) }
+                items += kids.filter(Cleaner.knows).sorted { $0.lastPathComponent < $1.lastPathComponent }.map { Item(url: $0, auto: auto, folder: folder) }
+            } else { items.append(Item(url: u, auto: auto, folder: folder)) }
         }
         check()
     }
@@ -62,21 +87,23 @@ struct Item: Identifiable {
                 }
             }
             running = false
+            let now = ready.filter(\.auto).map(\.id); if !now.isEmpty { clean(now) }
         }
     }
-    func cleanAll() {
+    func cleanAll() { clean(ready.map(\.id)) }
+    private func clean(_ ids: [UUID]) {
         guard !running else { return }
         running = true
-        let ids = ready.map(\.id)
+        let keep = Atur.simpan, tail = Atur.akhiran, home = Atur.folder("folderHasil")
         Task {
             for id in ids {
                 guard let i = items.firstIndex(where: { $0.id == id }) else { continue }
-                let url = items[i].url
+                let url = items[i].url, to = items[i].folder ?? home
                 items[i].state = .working
-                let r = await Task.detached { Result { try Cleaner.clean(url) } }.value
+                let r = await Task.detached { Result { try Cleaner.clean(url, keep: keep, tail: tail, into: to) } }.value
                 guard let j = items.firstIndex(where: { $0.id == id }) else { continue }
                 switch r {
-                case .success(let u): items[j].state = .done(u)
+                case .success(let (u, kept)): items[j].kept = kept; items[j].state = .done(u); results.insert(u.standardizedFileURL); Atur.jumlah += 1
                 case .failure(let e): items[j].state = .failed(e.localizedDescription)
                 }
             }
@@ -87,9 +114,33 @@ struct Item: Identifiable {
     func pick() {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true; p.canChooseDirectories = true
-        p.allowedContentTypes = (PhotoCleaner.extensions.union(VideoCleaner.extensions)).compactMap { UTType(filenameExtension: $0) }
-        p.prompt = "Periksa"
+        p.allowedContentTypes = Cleaner.extensions.compactMap { UTType(filenameExtension: $0) }
+        p.prompt = t("Periksa")
         if p.runModal() == .OK { add(p.urls) }
+    }
+
+    /// Automatic folder: files that arrive while the app is open get a clean copy in the subfolder "Bersih".
+    func watch() async {
+        var folder: URL?, seen = Set<String>(), sizes: [String: Int] = [:]
+        while !Task.isCancelled {
+            let now = Atur.folder("folderOtomatis")
+            let list = await Task.detached { () -> [String: Int]? in
+                guard let now, let l = try? FileManager.default.contentsOfDirectory(at: now, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: .skipsHiddenFiles) else { return nil }
+                return Dictionary(l.compactMap { u in guard Cleaner.knows(u), let v = try? u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true else { return nil }; return (u.lastPathComponent, v.fileSize ?? 0) }, uniquingKeysWith: { a, _ in a })
+            }.value
+            if let now, let list {
+                if folder != now { folder = now; seen = Set(list.keys); sizes = [:] }      // what was already there is left alone
+                seen.formIntersection(list.keys); if running { sizes = [:]; try? await Task.sleep(nanoseconds: 500_000_000); continue }     // a result may be half written
+                for u in results where u.deletingLastPathComponent().path == now.standardizedFileURL.path { seen.insert(u.lastPathComponent) }
+                let fresh = list.filter { !seen.contains($0.key) }, whole = fresh.filter { $0.value > 0 && sizes[$0.key] == $0.value }.keys.sorted()   // size settled: copying is done
+                sizes = fresh
+                if !whole.isEmpty {
+                    let out = now.appendingPathComponent("Bersih", isDirectory: true); try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+                    seen.formUnion(whole); add(whole.map { now.appendingPathComponent($0) }, auto: true, into: out)
+                }
+            } else if now == nil { folder = nil }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
     }
 }
 
@@ -135,10 +186,11 @@ enum Theme: String, CaseIterable {
 
 struct Row: View {
     let item: Item
+    @AppStorage("bahasa") private var lang = "id"
     /// AI traces that are still in the file stand out in red.
     private func line(_ s: String) -> Text {
-        guard item.isReady, item.hasAI, let ai = item.found?.ai else { return Text(s).font(.text(13)) }
-        let head = "Ada jejak AI: " + ai.joined(separator: ", ")
+        guard item.isReady, item.hasAI else { return Text(s).font(.text(13)) }
+        let head = item.traces
         return Text(head).font(.bold(13)).foregroundColor(Tone.red) + Text(String(s.dropFirst(head.count))).font(.text(13))
     }
     var body: some View {
@@ -150,9 +202,12 @@ struct Row: View {
             Spacer(minLength: 8)
             detail.font(.text(14)).lineLimit(1).fixedSize()
             switch item.state { case .checking, .working: ProgressView().controlSize(.mini); default: EmptyView() }
+            if let f = item.found, !f.rows.isEmpty {
+                Button { Store.shared.detail = item } label: { Text(t("Detail")).font(.bold(14)).underline() }.buttonStyle(.plain).accessibilityLabel(t("Detail {}", item.url.lastPathComponent))
+            }
             if case .done(let u) = item.state {
-                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Text("Lihat").font(.bold(14)).underline() }
-                    .buttonStyle(.plain).help("Tampilkan di Finder").accessibilityLabel("Tampilkan \(u.lastPathComponent) di Finder")
+                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Text(t("Lihat")).font(.bold(14)).underline() }
+                    .buttonStyle(.plain).help(t("Tampilkan di Finder")).accessibilityLabel(t("Tampilkan {} di Finder", u.lastPathComponent))
             }
         }
         .padding(.horizontal, 12).frame(height: 48)
@@ -163,13 +218,139 @@ struct Row: View {
     }
     @ViewBuilder var detail: some View {
         switch item.state {
-        case .waiting: Text("Menunggu")
-        case .checking: Text("Memeriksa…")
+        case .waiting: Text(t("Menunggu"))
+        case .checking: Text(t("Memeriksa…"))
         case .ready: EmptyView()
-        case .working: Text("Membersihkan…")
-        case .done: Text("Bersih")
-        case .failed(let m): Text(m).font(.bold(14)).foregroundColor(Tone.bad)
+        case .working: Text(t("Membersihkan…"))
+        case .done: Text(t("Bersih"))
+        case .failed(let m): Text(t(m)).font(.bold(14)).foregroundColor(Tone.bad)
         }
+    }
+}
+
+/// The metadata itself, one line per value.
+struct DetailView: View {
+    let item: Item
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = ""
+    private var cleaned: Bool { if case .done = item.state { return true }; return false }
+    private func copy(_ k: String, _ v: String) -> some View {
+        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(v, forType: .string); copied = v } label: { Text(t(copied == v ? "Disalin" : "Salin")).font(.bold(14)).underline() }.buttonStyle(.plain).accessibilityLabel(t("Salin") + " " + t(k))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHead(title: item.url.lastPathComponent, note: t(cleaned ? "Yang tadi ada di file ini" : "Metadata yang ditemukan")) { dismiss() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array((item.found?.rows ?? []).enumerated()), id: \.offset) { _, r in
+                        let k = r[0], v = r[1], ai = k == "Jejak AI", shown = ai ? v.components(separatedBy: ", ").map(kata).joined(separator: ", ") : v == "Ada" ? t(v) : v
+                        Tone.line.frame(height: 1)
+                        if v.count > 60 {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack { Text(t(k)).font(.bold(15)); Spacer(); copy(k, v) }
+                                ScrollView { Text(shown).font(.text(14)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10) }
+                                    .frame(maxHeight: 200).fixedSize(horizontal: false, vertical: v.count < 400).background(RoundedRectangle(cornerRadius: 5).fill(Tone.waiting))
+                            }.padding(.vertical, 10)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                Text(t(k)).font(.bold(15)).frame(width: 150, alignment: .leading)
+                                Text(shown).font(ai ? .bold(15) : .text(15)).foregroundColor(ai ? Tone.red : Tone.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                                if k == "Lokasi" { copy(k, v) }
+                            }.padding(.vertical, 10)
+                        }
+                    }
+                }.padding(.horizontal, 20).padding(.bottom, 18)
+            }
+        }
+        .frame(width: 540).frame(minHeight: 200, idealHeight: min(620, CGFloat(110 + (item.found?.rows.reduce(0) { $0 + ($1[1].count > 60 ? 130 : 42) } ?? 0))), maxHeight: 640)
+        .foregroundStyle(Tone.ink).background(Tone.paper)
+    }
+}
+struct SheetHead: View {
+    let title: String; var note = ""; let close: () -> Void
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.bold(20)).lineLimit(2).truncationMode(.middle); if !note.isEmpty { Text(note).font(.text(14)) } }
+            Spacer()
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 32, height: 32).contentShape(Rectangle()) }.buttonStyle(.plain).keyboardShortcut(.cancelAction).help(t("Tutup")).accessibilityLabel(t("Tutup"))
+        }.padding(.leading, 20).padding(.trailing, 14).padding(.vertical, 14)
+    }
+}
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("bahasa") private var lang = "id"
+    @State private var keep = Set(Atur.simpan)
+    @State private var tail = Atur.akhiran
+    @State private var home = Atur.folder("folderHasil")
+    @State private var auto = Atur.folder("folderOtomatis")
+    @ObservedObject private var updater = Updater.shared
+    @ObservedObject private var store = Store.shared
+    @State private var checked = ""
+    private func part<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 7) { Text(t(title)).font(.bold(16)); c() }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13).overlay(alignment: .top) { Tone.line.frame(height: 1) }
+    }
+    private func link(_ s: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Text(t(s)).font(.bold(15)).underline() }.buttonStyle(.plain) }
+    private func choose(_ k: String) -> URL? {
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = t("Pilih folder")
+        guard p.runModal() == .OK, let u = p.url else { return Atur.folder(k) }
+        Atur.setFolder(k, u); return u
+    }
+    private func path(_ u: URL) -> Text { Text((u.path as NSString).abbreviatingWithTildeInPath) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHead(title: t("Pengaturan")) { dismiss() }
+            if room < 690 { ScrollView { parts }.frame(height: max(300, room)) } else { parts }
+        }
+        .fixedSize(horizontal: false, vertical: true).frame(width: 560).foregroundStyle(Tone.ink).background(Tone.paper)
+    }
+    private var room: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 130 }
+    private var parts: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                part("Yang dihapus") {
+                    HStack(spacing: 20) {
+                        ForEach(Atur.pilihan, id: \.0) { k, name in
+                            Toggle(isOn: Binding(get: { !keep.contains(k) }, set: { if $0 { keep.remove(k) } else { keep.insert(k) }; Atur.simpan = Atur.pilihan.map(\.0).filter(keep.contains) })) { Text(t(name)).font(.text(15)) }.toggleStyle(.checkbox).tint(Tone.accent)
+                        }
+                    }
+                    Text(t("Jejak AI, software, dan data lain selalu dihapus.") + " " + t("Pilihan ini untuk foto dan video. GIF, audio, dan PDF selalu dibersihkan semua.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
+                }
+                part("Tambahan di nama file") {
+                    HStack(spacing: 14) {
+                        TextField("", text: $tail).textFieldStyle(.plain).font(.text(15)).padding(.horizontal, 10).frame(width: 190, height: 36)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Tone.waiting)).overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Tone.ink, lineWidth: 2))
+                            .onChange(of: tail) { v in let c = String(v.filter { !"/:\\\n".contains($0) }.prefix(40)); if c != v { tail = c }; Atur.akhiran = c }.accessibilityLabel(t("Tambahan di nama file"))
+                        Text(t("Contoh: {}", "foto\(tail).jpg")).font(.text(14)).lineLimit(1)
+                    }
+                }
+                part("Simpan hasil di") {
+                    HStack(spacing: 16) {
+                        (home.map(path) ?? Text(t("Folder yang sama dengan aslinya"))).font(.text(15)).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                        link("Pilih folder") { home = choose("folderHasil") }
+                        if home != nil { link("Pakai awal") { home = nil; Atur.setFolder("folderHasil", nil) } }
+                    }
+                }
+                part("Folder otomatis") {
+                    Text(t("File baru di folder ini langsung dibersihkan ke subfolder Bersih, selama aplikasi terbuka.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 16) {
+                        (auto.map(path) ?? Text(t("Belum dipilih"))).font(.text(15)).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                        link("Pilih folder") { auto = choose("folderOtomatis") }
+                        if auto != nil { link("Matikan") { auto = nil; Atur.setFolder("folderOtomatis", nil) } }
+                    }
+                }
+                part("Bahasa") {
+                    Picker("", selection: $lang) { Text("Indonesia").tag("id"); Text("English").tag("en") }.pickerStyle(.radioGroup).horizontalRadioGroupLayout().labelsHidden().font(.text(15)).accessibilityLabel(t("Bahasa"))
+                }
+                part("Tentang aplikasi") {
+                    HStack(spacing: 16) {
+                        Text(t("Versi {} untuk {}", Updater.current, "Mac") + (updater.state != .none ? ". " + t("Ada versi baru.") : checked.isEmpty ? "" : ". " + t(checked))).font(.text(15)).frame(maxWidth: .infinity, alignment: .leading)
+                        if updater.state != .none { link(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { dismiss(); Task { await updater.proceed() } }.disabled(store.busy) }
+                        else { link("Cek versi baru") { checked = "Mengecek..."; Task { checked = await updater.check() ? "Ini sudah yang terbaru." : "Belum bisa mengecek, coba lagi nanti." } }.disabled(checked == "Mengecek...") }
+                    }
+                    Text(t("Baru di versi ini: detail metadata, pilihan data yang dihapus, format audio, GIF, dan PDF, juga bahasa Inggris.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
+                    if Atur.jumlah > 0 { Text(t("Sudah {} file dikupas di perangkat ini.", String(Atur.jumlah)) + " " + t("Hitungan ini cuma tersimpan di sini.")).font(.text(14)) }
+                }
+            }.padding(.horizontal, 20).padding(.bottom, 20)
     }
 }
 
@@ -187,6 +368,7 @@ struct ContentView: View {
     private static let tale = [
         ("Kenapa salak Bali?", "Kulitnya bersisik kayak ular, tapi begitu dikupas isinya tetap utuh. Metadata juga gitu: kulitnya dibuang, gambarnya nggak berubah."),
         ("Asalnya dari Karangasem", "Salak Bali yang terkenal datang dari Desa Sibetan, Karangasem. Pohonnya penuh duri, jadi metiknya harus sabar."),
+        ("Yang kecil lebih manis", "Di Bali juga ada salak gula pasir. Buahnya lebih kecil dan rasanya manis, makanya namanya gula pasir."),
         ("Cara ngupas salak", "Pencet ujungnya yang lancip sampai kulitnya retak, lalu tarik pelan. Kalau metadata lebih gampang: masukin file, klik Bersihkan."),
         ("Udah, aku malu!", "Kulitku habis kamu kupas. Sekarang giliran fotomu."),
     ]
@@ -200,6 +382,7 @@ struct ContentView: View {
         guard !still else { return }
         Task { for a in [-9.0, 8, -4, 0] { tilt = a; try? await Task.sleep(nanoseconds: 110_000_000) } }
     }
+    @AppStorage("bahasa") private var lang = "id"
     @AppStorage("tampilan") private var theme = Theme.light
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -223,21 +406,21 @@ struct ContentView: View {
             hero
             band.resizable(resizingMode: .tile).frame(height: 34).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
+                if updater.state != .none { news }
                 if compact {
                     ScrollView { LazyVStack(spacing: 4) { ForEach(store.items) { Row(item: $0) } } }.frame(minHeight: CGFloat(min(store.items.count, 3)) * 52 - 4, maxHeight: CGFloat(min(store.items.count, 5)) * 52 - 4)
                     HStack(spacing: 10) {
                         Text(summary).font(.text(15))
                         Spacer()
-                        Button { store.items.removeAll() } label: { Text("Kosongkan").font(.bold(14)).underline() }.buttonStyle(.plain).disabled(store.busy).padding(.trailing, 8)
+                        Button { store.items.removeAll() } label: { Text(t("Kosongkan")).font(.bold(14)).underline() }.buttonStyle(.plain).disabled(store.busy).padding(.trailing, 8)
                         if store.outputs.isEmpty || !store.ready.isEmpty {
-                            Button(store.ready.count > 1 ? "Bersihkan semua" : "Bersihkan") { store.cleanAll() }.buttonStyle(KupasButton()).disabled(store.busy || store.ready.isEmpty)
+                            Button(t(store.ready.count > 1 ? "Bersihkan semua" : "Bersihkan")) { store.cleanAll() }.buttonStyle(KupasButton()).disabled(store.busy || store.ready.isEmpty)
                         } else {
-                            Button("Tampilkan di Finder") { NSWorkspace.shared.activateFileViewerSelecting(store.outputs) }.buttonStyle(KupasButton())
+                            Button(t("Tampilkan di Finder")) { NSWorkspace.shared.activateFileViewerSelecting(store.outputs) }.buttonStyle(KupasButton())
                         }
                     }.padding(.vertical, 12)
                 } else {
-                    if updater.state != .none { news }
-                    Text("Filemu nggak ke mana-mana. Watermark SynthID nggak bisa dibaca atau dihapus.").multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    Text(t("Filemu nggak ke mana-mana. Watermark SynthID nggak bisa dibaca atau dihapus.")).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     Color.clear.frame(height: 10)
                 }
                 footer
@@ -248,11 +431,17 @@ struct ContentView: View {
         .foregroundStyle(Tone.ink).tint(Tone.ink).background(Tone.paper.ignoresSafeArea())
         .onAppear { NSApp.appearance = theme.appearance }.onChange(of: theme) { NSApp.appearance = $0.appearance }
         .task {
-            await updater.check()
-            #if UJI
-            await update()
-            #endif
+            while !Task.isCancelled {                              // on opening, then every six hours
+                await updater.check()
+                #if UJI
+                await updater.proceed()
+                #endif
+                try? await Task.sleep(nanoseconds: 21_600_000_000_000)
+            }
         }
+        .task { await store.watch() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await updater.checkAgain() } }
+        .sheet(isPresented: $store.settings) { SettingsView() }.sheet(item: $store.detail) { DetailView(item: $0) }
         .onChange(of: compact) { if $0 { tell(0) } }
         .task { try? await Task.sleep(nanoseconds: 2_500_000_000); if page == 0, !compact { wiggle() } }
         .onChange(of: store.cleaned) { _ in if !store.outputs.isEmpty { showPeel() } }
@@ -262,15 +451,11 @@ struct ContentView: View {
     private var news: some View {
         HStack(spacing: 12) {
             Text(updater.text).frame(maxWidth: .infinity, alignment: .leading)
-            if updater.state == .failed { Link("Unduh manual", destination: URL(string: "https://kupasmeta.pages.dev")!).font(.bold(14)).underline() }
+            if updater.state == .failed { Link(t("Unduh manual"), destination: URL(string: "https://kupasmeta.pages.dev")!).font(.bold(14)).underline() }
             if case .loading = updater.state { ProgressView().controlSize(.small).padding(.trailing, 8).frame(height: 36) }
-            else { Button(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { Task { await update() } }.buttonStyle(KupasButton()) }
+            else { Button(t(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui")) { Task { await updater.proceed() } }.buttonStyle(KupasButton()).disabled(store.busy) }
         }
         .padding(.leading, 14).padding(8).background(RoundedRectangle(cornerRadius: 5).fill(Tone.waiting)).padding(.bottom, 12)
-    }
-    private func update() async {
-        await updater.download()
-        if updater.state == .ready, !compact { updater.install() }
     }
     /// The salak shows its clean side when files come out clean.
     private func showPeel() {
@@ -279,8 +464,8 @@ struct ContentView: View {
     }
     private var summary: String {
         let n = store.ready.count, ai = store.ready.filter(\.hasAI).count
-        var s = n > 0 ? (ai > 0 ? "\(ai) dari \(n) file ada jejak AI" : "Nggak ada jejak AI di metadata") : "\(store.outputs.count) dari \(store.items.count) selesai"
-        if store.failures > 0 { s += ", \(store.failures) gagal" }
+        var s = n > 0 ? (ai > 0 ? t("{} dari {} file ada jejak AI", "\(ai)", "\(n)") : t("Nggak ada jejak AI di metadata")) : t("{} dari {} selesai", "\(store.outputs.count)", "\(store.items.count)")
+        if store.failures > 0 { s += ", " + t("{} gagal", "\(store.failures)") }
         return s
     }
     private func fruit(_ name: String, shown: Bool) -> some View {
@@ -297,20 +482,21 @@ struct ContentView: View {
             .frame(height: 40).contentShape(Rectangle())
     }
     private var share: some View {
-        ShareLink(item: URL(string: "https://kupasmeta.pages.dev")!, message: Text("Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis.")) { label("square.and.arrow.up", "Bagikan aplikasi") }
-            .buttonStyle(.plain).help("Bagikan tautan Kupas Metadata")
+        ShareLink(item: URL(string: "https://kupasmeta.pages.dev")!, message: Text(t("Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis."))) { label("square.and.arrow.up", t("Bagikan aplikasi")) }
+            .buttonStyle(.plain).help(t("Bagikan tautan Kupas Metadata"))
     }
     private var look: some View {
-        Button { theme = theme.next } label: { label(theme.symbol, "Tema") }
-            .buttonStyle(.plain).help("Tema: \(theme.label)").accessibilityLabel("Tema, sekarang \(theme.label)")
+        Button { theme = theme.next } label: { label(theme.symbol, t("Tema")) }
+            .buttonStyle(.plain).help(t("Tema: {}", t(theme.label))).accessibilityLabel(t("Tema, sekarang {}", t(theme.label)))
     }
     private var credit: some View {
         VStack(spacing: 4) {
             brand
             HStack(spacing: 0) {
-                Text("Dibuat oleh ")
-                Link(destination: URL(string: "https://www.instagram.com/yogasonry")!) { Text("@yogasonry").underline() }.help("Buka Instagram @yogasonry")
-                Text(", 2026")
+                Text(t("Dibuat oleh") + " ")
+                Link(destination: URL(string: "https://www.instagram.com/yogasonry")!) { Text("@yogasonry").underline() }.help(t("Buka Instagram @yogasonry"))
+                Text(", 2026 · ")
+                Button { lang = lang == "en" ? "id" : "en" } label: { Text(lang == "en" ? "Bahasa Indonesia" : "English").underline() }.buttonStyle(.plain)
             }.font(.text(14))
         }.fixedSize()
     }
@@ -333,26 +519,26 @@ struct ContentView: View {
             .contentShape(Rectangle()).onTapGesture { tell((page + 1) % (Self.tale.count + 1)) }
             .onHover { invite = $0; if $0 { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
             .overlay(alignment: .top) {
-                Text(Self.tip).font(.bold(14)).multilineTextAlignment(.center).frame(width: 200).padding(.vertical, 7).padding(.horizontal, 6)
+                Text(t(Self.tip)).font(.bold(14)).multilineTextAlignment(.center).frame(width: 200).padding(.vertical, 7).padding(.horizontal, 6)
                     .foregroundStyle(Tone.paper).background(RoundedRectangle(cornerRadius: 9).fill(Tone.ink)).fixedSize().offset(y: -4)
                     .opacity(invite && page == 0 && !hover ? 1 : 0).animation(still ? nil : .easeOut(duration: 0.15), value: invite).allowsHitTesting(false)
             }
-            .accessibilityElement().accessibilityLabel(Self.tip).accessibilityAddTraits(.isButton).accessibilityAction { tell((page + 1) % (Self.tale.count + 1)) }
+            .accessibilityElement().accessibilityLabel(t(Self.tip)).accessibilityAddTraits(.isButton).accessibilityAction { tell((page + 1) % (Self.tale.count + 1)) }
     }
     private func prompt(_ height: CGFloat) -> some View {
         VStack(spacing: 12) {
             if page > 0, !hover {
-                let t = Self.tale[page - 1]
-                Text(t.0).font(.bold(min(max(height * 0.045, 20), 32))).fixedSize()
-                Text(t.1).font(.text(min(max(height * 0.03, 15), 19))).multilineTextAlignment(.center).frame(maxWidth: 430).fixedSize(horizontal: false, vertical: true).padding(.top, -7)
-                if !compact { Text(page < Self.tale.count ? "Klik salaknya lagi (\(page)/\(Self.tale.count))" : "Klik salaknya buat pakai kulit lagi").font(.text(14)).opacity(0.8).padding(.top, -5) }
+                let tale = Self.tale[page - 1], last = page == Self.tale.count && Atur.jumlah > 0
+                Text(t(tale.0)).font(.bold(min(max(height * 0.045, 20), 32))).fixedSize()
+                Text(t(tale.1) + (last ? " " + t("Sudah {} file dikupas di perangkat ini.", String(Atur.jumlah)) : "")).font(.text(min(max(height * 0.03, 15), 19))).multilineTextAlignment(.center).frame(maxWidth: 430).fixedSize(horizontal: false, vertical: true).padding(.top, -7)
+                if !compact { Text(page < Self.tale.count ? t("Klik salaknya lagi ({}/{})", "\(page)", "\(Self.tale.count)") : t("Klik salaknya buat pakai kulit lagi")).font(.text(14)).opacity(0.8).padding(.top, -5) }
             } else {
-            Text(hover ? "Lepaskan untuk mengupas" : "Seret foto atau video ke sini").font(.bold(min(max(height * 0.045, 20), 32))).fixedSize()
-            if !compact { Text("Langsung dicek ada jejak AI atau nggak").font(.text(min(max(height * 0.031, 15), 20))).fixedSize().padding(.top, -7) }
-            Text("JPG, PNG, WebP, HEIC, AVIF,\u{00A0}MP4, MOV, M4V, MKV, WebM").font(.text(min(max(height * 0.028, 14), 18)))
+            Text(t(hover ? "Lepaskan untuk mengupas" : "Seret file ke sini")).font(.bold(min(max(height * 0.045, 20), 32))).fixedSize()
+            if !compact { Text(t("Langsung dicek ada jejak AI atau nggak")).font(.text(min(max(height * 0.031, 15), 20))).fixedSize().padding(.top, -7) }
+            Text(t("Foto, video, audio, GIF, dan PDF")).font(.text(min(max(height * 0.028, 14), 18)))
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, -7)
             }
-            Button("Pilih file") { store.pick() }.buttonStyle(KupasButton())
+            Button(t("Pilih file")) { store.pick() }.buttonStyle(KupasButton())
         }
     }
     /// One big button that takes all the room left: click it to choose files. The whole window accepts drops.
@@ -367,6 +553,10 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
             .contentShape(Rectangle()).onTapGesture { store.pick() }.onHover { pointed = $0 }
+            .overlay(alignment: .topTrailing) {
+                Button { store.settings = true } label: { Image(systemName: "slider.horizontal.2.square").font(.system(size: 21, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).padding(8).help(t("Pengaturan")).accessibilityLabel(t("Pengaturan"))
+            }
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
         .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg.ignoresSafeArea())
@@ -375,6 +565,12 @@ struct ContentView: View {
 
 final class Delegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) { Task { @MainActor in Store.shared.add(urls) } }
+    func applicationDidFinishLaunching(_ n: Notification) { NSApp.servicesProvider = self; NSUpdateDynamicServices() }
+    /// Finder's right-click menu: clean copies appear next to the originals, or in the chosen folder.
+    @objc func bersihkan(_ p: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        guard let l = p.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !l.isEmpty else { return }
+        Task { @MainActor in Store.shared.add(l, auto: true) }
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 }
 
@@ -388,7 +584,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         if a.count > 2, a[1] == "--clean" {              // same code path without the window
             var bad = false
             for f in a.dropFirst(2) {
-                do { print(try Cleaner.clean(URL(fileURLWithPath: f)).path) } catch { bad = true; print("GAGAL \(f): \(error.localizedDescription)") }
+                do { print(try Cleaner.clean(URL(fileURLWithPath: f), keep: ProcessInfo.processInfo.environment["KUPAS_SIMPAN"]?.components(separatedBy: ",") ?? []).0.path) } catch { bad = true; print("GAGAL \(f): \(error.localizedDescription)") }
             }
             exit(bad ? 1 : 0)
         }
@@ -399,5 +595,6 @@ struct CleanApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     var body: some Scene {
         Window("Kupas Metadata", id: "main") { ContentView() }.windowStyle(.hiddenTitleBar).defaultSize(width: 780, height: 740)
+            .commands { CommandGroup(replacing: .appSettings) { Button(t("Pengaturan") + "…") { Store.shared.settings = true }.keyboardShortcut(",") } }
     }
 }

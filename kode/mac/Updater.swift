@@ -19,20 +19,28 @@ import CryptoKit
     private static let latest = "https://api.github.com/repos/yogasonry/kupas-metadata/releases/latest", from = "https://github.com/yogasonry/kupas-metadata/releases/download/"
     #endif
     private static func number(_ i: URL) -> String { (NSDictionary(contentsOf: i.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String) ?? "0" }
+    static var current: String { number(Bundle.main.bundleURL) }
     nonisolated private static func newer(_ a: String, _ b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
         for i in 0..<3 { let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0; if p != q { return p > q } }
         return false
     }
 
-    func check() async {
-        guard state == .none, let u = URL(string: Self.latest) else { return }
+    private var last = Date.distantPast
+    /// Coming back to an app that stayed open: look again if the last time was over an hour ago.
+    func checkAgain() async { if Date().timeIntervalSince(last) > 3600 { await check() } }
+    /// False means GitHub could not be asked.
+    @discardableResult func check() async -> Bool {
+        guard state == .none, let u = URL(string: Self.latest) else { return true }
+        last = Date()
         var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15); q.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        guard let (d, r) = try? await URLSession.shared.data(for: q), (r as? HTTPURLResponse)?.statusCode == 200, let release = try? JSONDecoder().decode(Release.self, from: d) else { return }
+        guard let (d, r) = try? await URLSession.shared.data(for: q), (r as? HTTPURLResponse)?.statusCode == 200, let release = try? JSONDecoder().decode(Release.self, from: d) else { return false }
         let v = String(release.tag_name.dropFirst())
-        guard release.tag_name.range(of: #"^v\d+(\.\d+){1,2}$"#, options: .regularExpression) != nil, Self.newer(v, Self.number(Bundle.main.bundleURL)),
-              let a = release.assets.first(where: { $0.name == Self.file }), let g = a.digest, g.hasPrefix("sha256:"), g.count == 71, a.browser_download_url.hasPrefix(Self.from) else { return }
+        guard release.tag_name.range(of: #"^v\d+(\.\d+){1,2}$"#, options: .regularExpression) != nil else { return false }
+        guard Self.newer(v, Self.current) else { return true }
+        guard let a = release.assets.first(where: { $0.name == Self.file }), let g = a.digest, g.hasPrefix("sha256:"), g.count == 71, a.browser_download_url.hasPrefix(Self.from) else { return false }
         version = v; url = URL(string: a.browser_download_url); size = a.size; sum = String(g.dropFirst(7)); state = .available
+        return true
     }
 
     /// Downloads, checks and unpacks next to the running app. The swap itself waits for `install`.
@@ -75,6 +83,13 @@ import CryptoKit
         return app
     }
 
+    /// The one button for all states: download, then install as soon as no files are listed.
+    func proceed() async {
+        guard !Store.shared.busy else { return }
+        if state == .ready { return install() }
+        await download()
+        if state == .ready, Store.shared.items.isEmpty { install() }
+    }
     /// Swaps the app and opens the new one. The old app stays in place if the swap fails.
     func install() {
         guard state == .ready, let staged else { return }
@@ -84,16 +99,17 @@ import CryptoKit
             try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh")
             p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"", "sh", String(ProcessInfo.processInfo.processIdentifier), home.path]
+            for w in NSApp.windows { w.preventsApplicationTerminationWhenModal = false }      // an open settings sheet would block quitting
             try p.run(); NSApp.terminate(nil)
         } catch { self.staged = nil; try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()); state = .failed }
     }
     var text: String {
         switch state {
         case .none: return ""
-        case .available: return "Versi \(version) sudah ada."
-        case .loading(let p): return "Mengunduh versi \(version), \(p)%"
-        case .ready: return "Versi \(version) siap dipasang. Aplikasi akan dibuka ulang."
-        case .failed: return "Versi \(version) belum berhasil dipasang."
+        case .available: return t("Versi {} sudah ada.", version)
+        case .loading(let p): return t("Mengunduh versi {}, {}%", version, "\(p)")
+        case .ready: return t("Versi {} siap dipasang. Aplikasi akan dibuka ulang.", version)
+        case .failed: return t("Versi {} belum berhasil dipasang.", version)
         }
     }
 }
