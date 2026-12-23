@@ -17,10 +17,10 @@ if (mode === 'pakai') {
   // A tiny PNG with a Stable Diffusion prompt, dropped like a user would.
   await js(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(5, 5, 20, 20); const b = new Uint8Array(await (await new Promise(r => c.toBlob(r))).arrayBuffer());
     const t = new TextEncoder().encode('tEXtparameters\\0x\\nSteps: 20, Sampler: Euler a, Seed: 1'), h = new Uint8Array(t.length + 8); let k = ~0; for (const x of t) { k ^= x; for (let i = 0; i < 8; i++) k = k >>> 1 ^ (k & 1 ? 0xEDB88320 : 0); }
-    new DataView(h.buffer).setUint32(0, t.length - 4); h.set(t, 4); new DataView(h.buffer).setUint32(t.length + 4, ~k >>> 0); const d = new DataTransfer(); for (const n of ['uji-ai.png', 'uji-ai2.png']) d.items.add(new File([b.subarray(0, 33), h, b.subarray(33)], n)); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })); })()`);
+    new DataView(h.buffer).setUint32(0, t.length - 4); h.set(t, 4); new DataView(h.buffer).setUint32(t.length + 4, ~k >>> 0); const d = new DataTransfer(); for (const n of ['uji-ai.png', 'uji-ai2.png', 'uji-ai3.png']) d.items.add(new File([b.subarray(0, 33), h, b.subarray(33)], n)); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })); })()`);
   await wait(800); cek('jejak AI terbaca', (await js("document.querySelector('#list').innerText"))?.includes('Stable Diffusion')); await shot('cek');
-  await js("$('all').click()"); await wait(2500); cek('bersih', (await js("$('sum').textContent")) === '2 dari 2 selesai'); await shot('bersih');
-  await js("$('all').click()"); await wait(5000); const D = path.join(os.homedir(), 'Downloads'), got = fs.readdirSync(D).filter(f => f.includes('uji-ai')); cek('tersimpan di Downloads', got.length === 2, got.join(', '));
+  await js("$('all').click()"); await wait(2500); cek('bersih', (await js("$('sum').textContent")) === '3 dari 3 selesai'); await shot('bersih');
+  await js("$('all').click()"); await wait(5000); const D = path.join(os.homedir(), 'Downloads'), got = fs.readdirSync(D).filter(f => f.includes('uji-ai')); cek('tersimpan di Downloads', got.length === 3, got.join(', '));
   cek('file tersimpan bersih', got.length && got.every(f => !fs.readFileSync(path.join(D, f)).includes('Steps')));
   const w = await js('innerWidth'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(1200); cek('tombol besarkan', (await js('innerWidth')) > w); await shot('besar'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(800);
   await js("setTimeout(() => document.querySelector('[data-aksi=tutup]').click(), 200)"); await wait(600);

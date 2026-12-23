@@ -9,17 +9,12 @@ $old = if ($u) { Split-Path ($u.QuietUninstallString -replace '^"([^"]+)".*', '$
 Start-Process $setup '/S' -Wait; Start-Sleep 10; Cek 'versi baru terpasang' (Test-Path $new); Cek '2.3 terhapus' ($u -and -not (Test-Path "$old\Kupas Metadata.exe") -and -not (Test-Path $key))
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like '*Kupas*' | Format-Table DisplayName, DisplayVersion
 "ukuran pemasang: {0:N1} MB, terpasang: {1:N1} MB" -f ((Get-Item $setup).Length/1MB), ((Get-ChildItem (Split-Path $new) -Recurse | Measure-Object Length -Sum).Sum/1MB)
-# 2. the installed app: check, clean, save, window buttons
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+# 2. the released app opens (it has no debugging port), then the same app as a test build is used: check, clean, save, window buttons
+$p = Start-Process $new -PassThru; Start-Sleep 8; $p.Refresh(); Cek 'aplikasi rilis terbuka' ((-not $p.HasExited) -and $p.MainWindowTitle -eq 'Kupas Metadata')
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\hasil\layar-rilis.png")
+[void]$p.CloseMainWindow(); Start-Sleep 3; Cek 'aplikasi rilis tertutup' $p.HasExited; if (-not $p.HasExited) { $p | Stop-Process }
 $env:KUPAS_ARGUMEN = '--remote-debugging-port=9222 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection'
-$p = Start-Process $new -PassThru; node uji/uji.mjs pakai; $ok = $LASTEXITCODE -eq 0; Cek 'pakai aplikasi' $ok
-if (-not $ok) {
-  "webview: $((Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv)  jendela: $($p.MainWindowHandle) '$((Get-Process -Id $p.Id -ErrorAction SilentlyContinue).MainWindowTitle)'"
-  Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe' or name='kupas-metadata.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }
-  Get-NetTCPConnection -LocalPort 9222 -ErrorAction SilentlyContinue | Format-Table LocalAddress, State, OwningProcess
-  if (-not $p.HasExited) { $p | Stop-Process }; Start-Sleep 3
-  '--- sama, dengan salinan uji'; $p = Start-Process (Resolve-Path uji/uji.exe) -PassThru; node uji/uji.mjs pakai; Cek 'pakai salinan uji' ($LASTEXITCODE -eq 0)
-}
+$p = Start-Process (Resolve-Path uji/uji.exe) -PassThru; node uji/uji.mjs pakai; Cek 'pakai aplikasi' ($LASTEXITCODE -eq 0)
 Start-Sleep 2; Cek 'tombol tutup' $p.HasExited; if (-not $p.HasExited) { $p | Stop-Process }
 # 3. self-update from a local release (the test copy sits where the real app is installed)
 $server = Start-Process node 'uji/server.mjs' -PassThru -NoNewWindow; Start-Sleep 2
