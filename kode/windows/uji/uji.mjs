@@ -1,0 +1,29 @@
+// Drives the running app through WebView2's debugging port.
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process';
+const mode = process.argv[2], wait = t => new Promise(r => setTimeout(r, t)); let page, bad = 0;
+const cek = (n, ok, x = '') => { console.log(ok ? 'ok   ' : 'GAGAL', n, x); if (!ok) bad++; };
+for (let i = 0; i < 40 && !page; i++) { await wait(500); page = await fetch('http://127.0.0.1:9222/json').then(r => r.json()).then(l => l.find(p => p.type === 'page' && p.url.includes('tauri'))).catch(() => 0); }
+if (!page) { console.log('GAGAL jendela tidak muncul'); process.exit(1); }
+const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const back = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); back.get(m.id)?.(m.result); };
+const send = (method, params = {}) => new Promise(r => { back.set(++id, r); ws.send(JSON.stringify({ id, method, params })); setTimeout(r, 15000); });
+const js = async x => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); return r?.exceptionDetails ? 'SALAH ' + r.exceptionDetails.exception?.description : r?.result?.value; };
+const shot = async n => { const r = await send('Page.captureScreenshot'); fs.writeFileSync(`hasil/${n}.png`, Buffer.from(r.data, 'base64')); };
+const desk = n => execFileSync('powershell', ['-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\hasil\\${n}.png")`]);
+await wait(1500);
+if (mode === 'pakai') {
+  cek('garis atas tampil', await js("!$('atas').hidden && document.body.classList.contains('jendela')")); await shot('awal'); desk('layar');
+  // A tiny PNG with a Stable Diffusion prompt, dropped like a user would.
+  await js(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(5, 5, 20, 20); const b = new Uint8Array(await (await new Promise(r => c.toBlob(r))).arrayBuffer());
+    const t = new TextEncoder().encode('tEXtparameters\\0x\\nSteps: 20, Sampler: Euler a, Seed: 1'), h = new Uint8Array(t.length + 8); let k = ~0; for (const x of t) { k ^= x; for (let i = 0; i < 8; i++) k = k >>> 1 ^ (k & 1 ? 0xEDB88320 : 0); }
+    new DataView(h.buffer).setUint32(0, t.length - 4); h.set(t, 4); new DataView(h.buffer).setUint32(t.length + 4, ~k >>> 0); const d = new DataTransfer(); for (const n of ['uji-ai.png', 'uji-ai2.png']) d.items.add(new File([b.subarray(0, 33), h, b.subarray(33)], n)); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })); })()`);
+  await wait(800); cek('jejak AI terbaca', (await js("document.querySelector('#list').innerText"))?.includes('Stable Diffusion')); await shot('cek');
+  await js("$('all').click()"); await wait(2500); cek('bersih', (await js("$('sum').textContent")) === '2 dari 2 selesai'); await shot('bersih');
+  await js("$('all').click()"); await wait(5000); const D = path.join(os.homedir(), 'Downloads'), got = fs.readdirSync(D).filter(f => f.includes('uji-ai')); cek('tersimpan di Downloads', got.length === 2, got.join(', '));
+  cek('file tersimpan bersih', got.length && got.every(f => !fs.readFileSync(path.join(D, f)).includes('Steps')));
+  const w = await js('innerWidth'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(1200); cek('tombol besarkan', (await js('innerWidth')) > w); await shot('besar'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(800);
+  await js("setTimeout(() => document.querySelector('[data-aksi=tutup]').click(), 200)"); await wait(600);
+} else {
+  for (let i = 0; i < 20 && await js("$('baru').hidden"); i++) await wait(500); cek('kabar versi', (await js("$('versi').textContent")) === 'Versi 9.0 sudah ada.'); await shot('versi');
+  await js("$('perbarui').click()"); if (mode === 'buruk') { await wait(4000); cek('ditolak', (await js("$('versi').textContent"))?.includes('belum berhasil')); }
+}
+process.exit(bad ? 1 : 0);
