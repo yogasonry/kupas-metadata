@@ -33,7 +33,7 @@ fn main() {
             let (link, save) = (app.handle().clone(), app.handle().clone());
             // No system title bar: the page draws its own strip, Windows keeps the shadow, rounded corners and resizing.
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Kupas Metadata").inner_size(780.0, 760.0).min_inner_size(480.0, 540.0).center().decorations(false).shadow(true)
+                .title("Kupas Metadata").inner_size(780.0, 760.0).min_inner_size(480.0, 440.0).prevent_overflow_with_margin(tauri::LogicalSize::new(16.0, 16.0)).center().decorations(false).shadow(true)
                 .disable_drag_drop_handler()                                        // the page handles dropped files itself
                 .initialization_script(include_str!("jembatan.js")).initialization_script(extra)
                 .on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"))
