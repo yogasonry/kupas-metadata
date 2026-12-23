@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
-cd "$(dirname "$0")"; O=../build; A="$O/Kupas Metadata.app"; W=$(mktemp -d)
+cd "$(dirname "$0")"; O=${KELUAR:-../build}; A="$O/Kupas Metadata.app"; W=$(mktemp -d)
 rm -rf "$A"; mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
-for c in arm64 x86_64; do swiftc -O -swift-version 5 -parse-as-library -target $c-apple-macos13.0 App.swift PhotoCleaner.swift VideoCleaner.swift -o "$W/$c" & done; wait
+for c in arm64 x86_64; do swiftc -O -swift-version 5 -parse-as-library -target $c-apple-macos13.0 App.swift PhotoCleaner.swift VideoCleaner.swift Updater.swift $UJI -o "$W/$c" & done; wait
 lipo -create "$W/arm64" "$W/x86_64" -output "$A/Contents/MacOS/KupasMetadata"
 cp icon.png "$W/i.png"; cp ../web/core.js gambar/*.png "$A/Contents/Resources/"; cp -R fonts "$A/Contents/Resources/fonts"
 mkdir "$W/A.iconset"
@@ -18,8 +18,8 @@ cat > "$A/Contents/Info.plist" <<'P'
 <key>CFBundleExecutable</key><string>KupasMetadata</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.3</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>2.4</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>

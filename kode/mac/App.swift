@@ -169,6 +169,7 @@ struct Row: View {
 
 struct ContentView: View {
     @ObservedObject var store = Store.shared
+    @ObservedObject private var updater = Updater.shared
     @State private var hover = false
     @State private var pointed = false
     @State private var peeled = false
@@ -227,6 +228,7 @@ struct ContentView: View {
                         }
                     }.padding(.vertical, 12)
                 } else {
+                    if updater.state != .none { news }
                     Text("Filemu nggak ke mana-mana. Watermark SynthID nggak bisa dibaca atau dihapus.").multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     Color.clear.frame(height: 10)
                 }
@@ -237,10 +239,30 @@ struct ContentView: View {
         .frame(minWidth: 560, minHeight: 600)
         .foregroundStyle(Tone.ink).tint(Tone.ink).background(Tone.paper.ignoresSafeArea())
         .onAppear { NSApp.appearance = theme.appearance }.onChange(of: theme) { NSApp.appearance = $0.appearance }
+        .task {
+            await updater.check()
+            #if UJI
+            await update()
+            #endif
+        }
         .onChange(of: compact) { if $0 { tell(0) } }
         .task { try? await Task.sleep(nanoseconds: 2_500_000_000); if page == 0, !compact { wiggle() } }
         .onChange(of: store.cleaned) { _ in if !store.outputs.isEmpty { showPeel() } }
         .dropDestination(for: URL.self) { urls, _ in store.add(urls); return true } isTargeted: { hover = $0 }
+    }
+    /// New version: one click downloads it, then the app restarts itself. It waits while files are listed.
+    private var news: some View {
+        HStack(spacing: 12) {
+            Text(updater.text).frame(maxWidth: .infinity, alignment: .leading)
+            if updater.state == .failed { Link("Unduh manual", destination: URL(string: "https://kupasmeta.pages.dev")!).font(.bold(14)).underline() }
+            if case .loading = updater.state { ProgressView().controlSize(.small).padding(.trailing, 8).frame(height: 36) }
+            else { Button(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { Task { await update() } }.buttonStyle(KupasButton()) }
+        }
+        .padding(.leading, 14).padding(8).background(RoundedRectangle(cornerRadius: 5).fill(Tone.waiting)).padding(.bottom, 12)
+    }
+    private func update() async {
+        await updater.download()
+        if updater.state == .ready, !compact { updater.install() }
     }
     /// The salak shows its clean side when files come out clean.
     private func showPeel() {
@@ -328,13 +350,13 @@ struct ContentView: View {
                 else { VStack(spacing: 4) { salak(min(h - (page > 0 ? 215 : 175), w * 0.8, 620)); prompt(h) } }
             }
             .frame(width: w, height: h)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
             .contentShape(Rectangle()).onTapGesture { store.pick() }.onHover { pointed = $0 }
             .help("Klik untuk memilih file")
         }
-        .padding(.horizontal, 24).padding(.vertical, 18)
-        .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg)
+        .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
+        .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg.ignoresSafeArea())
     }
 }
 
@@ -363,6 +385,6 @@ final class Delegate: NSObject, NSApplicationDelegate {
 struct CleanApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) var delegate
     var body: some Scene {
-        Window("Kupas Metadata", id: "main") { ContentView() }.defaultSize(width: 780, height: 720)
+        Window("Kupas Metadata", id: "main") { ContentView() }.windowStyle(.hiddenTitleBar).defaultSize(width: 780, height: 740)
     }
 }
