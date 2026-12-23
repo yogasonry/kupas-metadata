@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Kupas Metadata",
+  "version": "2.4.0",
+  "identifier": "local.bersihkan-metadata",
+  "build": {
+    "frontendDist": "halaman"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "@yogasonry",
+    "copyright": "Dibuat oleh @yogasonry",
+    "homepage": "https://kupasmeta.pages.dev",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "pasang.nsh"
+      }
+    },
+    "resources": [
+      "lisensi-font/*"
+    ]
+  }
+}
