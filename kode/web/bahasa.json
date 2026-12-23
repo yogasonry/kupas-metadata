@@ -9,10 +9,8 @@
 "Filemu nggak ke mana-mana. Watermark SynthID nggak bisa dibaca atau dihapus.": "Your files never leave this device. SynthID watermarks can't be read or removed.",
 "Dibuat oleh": "Made by",
 "Bagikan aplikasi": "Share this app",
-"Bagikan tautan Kupas Metadata": "Share the Kupas Metadata link",
 "Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis.": "Remove location, AI prompts, and camera data from photos and videos. Free.",
 "Tautan disalin": "Link copied",
-"Tema": "Theme",
 "terang": "light",
 "gelap": "dark",
 "otomatis": "automatic",
@@ -216,6 +214,7 @@
 "Perangkat lain? Ambil": "Another device? Get",
 "atau": "or",
 "Tentang aplikasi": "About",
+"Versi {}": "Version {}",
 "Versi {} untuk {}": "Version {} for {}",
 "Versi {} untuk browser": "Version {} for browsers",
 "Cek versi baru": "Check for updates",
@@ -223,5 +222,5 @@
 "Ini sudah yang terbaru.": "This is the latest version.",
 "Ada versi baru.": "A new version is available.",
 "Belum bisa mengecek, coba lagi nanti.": "Could not check, try again later.",
-"Baru di versi ini: detail metadata, pilihan data yang dihapus, format audio, GIF, dan PDF, juga bahasa Inggris.": "New in this version: metadata details, a choice of what to remove, audio, GIF, and PDF formats, and English."
+"Baru di versi ini: Bagikan, Tema, dan Pengaturan pindah ke bar atas, nomor versi tampil di layar utama, dan tombolnya lebih rapi.": "New in this version: Share, Theme, and Settings moved to the top bar, the version number shows on the main screen, and the buttons look cleaner."
 }
