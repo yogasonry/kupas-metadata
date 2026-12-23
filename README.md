@@ -1,12 +1,12 @@
 # Kupas Metadata
 
-Menghapus lokasi GPS, prompt AI, C2PA, dan data kamera dari foto dan video tanpa kompresi ulang. Gratis untuk Mac, Windows, dan browser. Semua file diproses di perangkat Anda, tidak diunggah.
+Menghapus lokasi GPS, prompt AI, C2PA, dan data kamera dari foto dan video tanpa kompresi ulang. Sebelum dihapus, aplikasi menampilkan dulu jejak AI dan data pribadi yang ada di metadata. Gratis untuk Mac, Windows, dan browser. Semua file diproses di perangkat Anda, tidak diunggah.
 
 **Pakai atau unduh:** https://kupasmeta.pages.dev
 
 <picture><source srcset="aplikasi-gelap.png" media="(prefers-color-scheme: dark)"><img src="aplikasi-terang.png" width="640" alt="Tampilan aplikasi: area seret file dan daftar file yang sudah bersih"></picture>
 
-Format: JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM. Watermark tak terlihat seperti SynthID tidak dihapus. Teks subtitle dan bab di dalam MP4/MOV ikut dihapus, karena drone menyimpan lokasi GPS di sana.
+Format: JPG, PNG, WebP, HEIC, AVIF, MP4, MOV, M4V, MKV, WebM. Watermark tak terlihat seperti SynthID tidak bisa dibaca atau dihapus, jadi "tidak ada jejak AI" bukan bukti bahwa file bukan buatan AI. Teks subtitle dan bab di dalam MP4/MOV ikut dihapus, karena drone menyimpan lokasi GPS di sana.
 
 ## Isi repo
 
