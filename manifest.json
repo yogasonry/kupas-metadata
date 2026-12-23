@@ -2,7 +2,7 @@
  "id": "/app",
  "name": "Kupas Metadata",
  "short_name": "Kupas",
- "description": "Hapus metadata foto dan video langsung di perangkat Anda.",
+ "description": "Hapus metadata foto, video, audio, dan PDF langsung di perangkatmu.",
  "lang": "id",
  "start_url": "/app",
  "scope": "/app",
@@ -26,5 +26,23 @@
    "type": "image/png",
    "purpose": "maskable"
   }
- ]
+ ],
+ "share_target": {
+  "action": "/app",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "berkas",
+     "accept": [
+      "image/*",
+      "video/*",
+      "audio/*",
+      "application/pdf"
+     ]
+    }
+   ]
+  }
+ }
 }
