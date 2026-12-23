@@ -3,15 +3,17 @@ import fs from 'fs'; import os from 'os'; import path from 'path'; import { exec
 const mode = process.argv[2], wait = t => new Promise(r => setTimeout(r, t)); let page, bad = 0;
 const cek = (n, ok, x = '') => { console.log(ok ? 'ok   ' : 'GAGAL', n, x); if (!ok) bad++; };
 for (let i = 0; i < 40 && !page; i++) { await wait(500); page = await fetch('http://127.0.0.1:9222/json').then(r => r.json()).then(l => l.find(p => p.type === 'page' && p.url.includes('tauri'))).catch(() => 0); }
-if (!page) { console.log('GAGAL jendela tidak muncul'); process.exit(1); }
+const desk = n => execFileSync('powershell', ['-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\hasil\\${n}.png")`]);
+if (!page) { console.log('GAGAL tidak tersambung', await fetch('http://127.0.0.1:9222/json').then(r => r.text()).catch(e => String(e.cause ?? e))); desk('layar-gagal-' + mode); process.exit(1); }
 const ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const back = new Map(); ws.onmessage = e => { const m = JSON.parse(e.data); back.get(m.id)?.(m.result); };
 const send = (method, params = {}) => new Promise(r => { back.set(++id, r); ws.send(JSON.stringify({ id, method, params })); setTimeout(r, 15000); });
 const js = async x => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); return r?.exceptionDetails ? 'SALAH ' + r.exceptionDetails.exception?.description : r?.result?.value; };
 const shot = async n => { const r = await send('Page.captureScreenshot'); fs.writeFileSync(`hasil/${n}.png`, Buffer.from(r.data, 'base64')); };
-const desk = n => execFileSync('powershell', ['-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\hasil\\${n}.png")`]);
 await wait(1500);
 if (mode === 'pakai') {
   cek('garis atas tampil', await js("!$('atas').hidden && document.body.classList.contains('jendela')")); await shot('awal'); desk('layar');
+  const [x, y] = JSON.parse(await js("(() => { const r = $('salak').getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height * .6]); })()"));
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await wait(600); cek('teks salak', (await js("getComputedStyle($('ajak')).opacity")) === '1'); await shot('teks-salak'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 300 });
   // A tiny PNG with a Stable Diffusion prompt, dropped like a user would.
   await js(`(async () => { const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(5, 5, 20, 20); const b = new Uint8Array(await (await new Promise(r => c.toBlob(r))).arrayBuffer());
     const t = new TextEncoder().encode('tEXtparameters\\0x\\nSteps: 20, Sampler: Euler a, Seed: 1'), h = new Uint8Array(t.length + 8); let k = ~0; for (const x of t) { k ^= x; for (let i = 0; i < 8; i++) k = k >>> 1 ^ (k & 1 ? 0xEDB88320 : 0); }
