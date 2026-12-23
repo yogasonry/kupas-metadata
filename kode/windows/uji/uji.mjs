@@ -23,6 +23,15 @@ if (mode === 'pakai') {
   await js("$('all').click()"); await wait(2500); cek('bersih', (await js("$('sum').textContent")) === '3 dari 3 selesai'); await shot('bersih');
   await js("$('all').click()"); await wait(5000); const D = path.join(os.homedir(), 'Downloads'), got = fs.readdirSync(D).filter(f => f.includes('uji-ai')); cek('tersimpan di Downloads', got.length === 3, got.join(', '));
   cek('file tersimpan bersih', got.length && got.every(f => !fs.readFileSync(path.join(D, f)).includes('Steps')));
+  cek('hasil bisa dilihat', (await js("items.every(i => i.saved && i.path)")) === true);
+  await js("document.querySelector('#list li button').click()"); await wait(300); cek('detail', (await js("$('disi').innerText"))?.includes('Seed: 1')); await shot('detail'); await js("$('detail').close(); $('atur').click()"); await wait(500); await shot('pengaturan');
+  await js("$('cekversi').click()"); await wait(6000); const tv = await js("$('tentang').textContent"); cek('detail versi', /^Versi 2\.5 untuk Windows\. (Ini sudah|Ada versi|Belum bisa)/.test(tv), tv);
+  await js("$('f-simpan-pilih').click()"); await wait(800); cek('folder simpan', (await js("$('f-simpan').textContent"))?.endsWith('simpan')); await js("$('b-en').click()"); await wait(300); await shot('inggris'); cek('bahasa Inggris', (await js("$('pick').textContent")) === 'Choose files'); await js("$('b-id').click(); $('f-simpan-awal').click(); $('pengaturan').close(); $('clear').click()"); await wait(500);
+  // right-click while the app is open, and a file that lands in the automatic folder
+  const kotor = fs.readFileSync(path.join(D, got[0]));
+  fs.writeFileSync('klik/klik.png', kotor); execFileSync(process.env.KUPAS_APP, ['--bersihkan', path.resolve('klik/klik.png')]); fs.writeFileSync('otomatis/masuk.png', kotor); await wait(9000);
+  cek('hasil tidak dibersihkan dua kali', !fs.readdirSync('otomatis/Bersih').some(f => f.includes('_bersih_bersih')));
+  cek('klik kanan', fs.existsSync('klik/klik_bersih.png')); cek('folder otomatis', fs.existsSync('otomatis/Bersih/masuk_bersih.png') && !fs.existsSync('otomatis/Bersih/lama_bersih.png'), await js("$('list').innerText.replace(/\\n+/g, ' ')")); await shot('antrean');
   const w = await js('innerWidth'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(1200); cek('tombol besarkan', (await js('innerWidth')) > w); await shot('besar'); await js("document.querySelector('[data-aksi=besar]').click()"); await wait(800);
   await js("setTimeout(() => document.querySelector('[data-aksi=tutup]').click(), 200)"); await wait(600);
 } else {

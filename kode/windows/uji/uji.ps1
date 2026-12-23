@@ -13,6 +13,16 @@ Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | W
 $p = Start-Process $new -PassThru; Start-Sleep 8; $p.Refresh(); Cek 'aplikasi rilis terbuka' ((-not $p.HasExited) -and $p.MainWindowTitle -eq 'Kupas Metadata')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\hasil\layar-rilis.png")
 [void]$p.CloseMainWindow(); Start-Sleep 3; Cek 'aplikasi rilis tertutup' $p.HasExited; if (-not $p.HasExited) { $p | Stop-Process }
+# the right-click menu, run exactly as File Explorer would, with the released app closed
+$menu = 'HKCU:\Software\Classes\SystemFileAssociations\.png\shell\KupasMetadata'; Cek 'menu klik kanan' ((Get-Item $menu).GetValue('') -eq 'Bersihkan dengan Kupas Metadata')
+New-Item klik, otomatis, simpan -ItemType Directory -Force | Out-Null; $b2 = New-Object Drawing.Bitmap 60, 40; $foto = "$pwd\klik\foto uji.png"; $b2.Save($foto); $b2.Save("$pwd\otomatis\lama.png")
+$cmd = (Get-Item "$menu\command").GetValue('') -replace '%1', $foto; $cmd; cmd /c "start `"`" $cmd"; Start-Sleep 12; Cek 'klik kanan membersihkan' (Test-Path "$pwd\klik\foto uji_bersih.png")
+# several files selected: File Explorer starts the app once per file, all at the same moment, while it is closed
+Get-Process kupas-metadata -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 2
+1..6 | ForEach-Object { Copy-Item $foto "$pwd\klik\banyak$_.png" }; 1..6 | ForEach-Object { Start-Process $new "--bersihkan `"$pwd\klik\banyak$_.png`"" }; Start-Sleep 15
+$n = (Get-ChildItem klik -Filter 'banyak*_bersih.png').Count; Cek "enam file sekaligus: $n" ($n -eq 6)
+Get-Process kupas-metadata -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 2
+$env:KUPAS_APP = Resolve-Path uji/uji.exe; $env:KUPAS_OTOMATIS = "$pwd\otomatis"; $env:KUPAS_PILIH = "$pwd\simpan"
 $env:KUPAS_ARGUMEN = '--remote-debugging-port=9222 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection'
 $p = Start-Process (Resolve-Path uji/uji.exe) -PassThru; node uji/uji.mjs pakai; Cek 'pakai aplikasi' ($LASTEXITCODE -eq 0)
 Start-Sleep 2; Cek 'tombol tutup' $p.HasExited; if (-not $p.HasExited) { $p | Stop-Process }
@@ -26,4 +36,6 @@ foreach ($m in 'buruk', 'baik') {
   if ($m -eq 'baik') { Cek 'dibuka ulang' ($run.Id -ne $p.Id) }
   Get-Process kupas-metadata -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 2
 }
+# 4. uninstall leaves no menu behind
+Start-Process "$(Split-Path $new)\uninstall.exe" '/S' -Wait; Start-Sleep 6; Cek 'menu hilang setelah dicopot' (-not (Test-Path $menu))
 $server | Stop-Process; "masalah: $bad"; exit $bad
