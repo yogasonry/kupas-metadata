@@ -115,6 +115,9 @@
 "Klik salaknya buat pakai kulit lagi": "Tap the salak to put its skin back on",
 "Versi {} sudah ada.": "Version {} is available.",
 "Mengunduh versi {}, {}%": "Downloading version {}, {}%",
+"Memasang versi {}. Aplikasi akan dibuka ulang sendiri.": "Installing version {}. The app will reopen by itself.",
+"Memeriksa versi {}...": "Checking version {}...",
+"Kemajuan pembaruan": "Update progress",
 "Versi {} siap dipasang. Aplikasi akan dibuka ulang.": "Version {} is ready. The app will reopen.",
 "Versi {} belum berhasil dipasang.": "Version {} could not be installed.",
 "Perbarui": "Update",
@@ -222,5 +225,5 @@
 "Ini sudah yang terbaru.": "This is the latest version.",
 "Ada versi baru.": "A new version is available.",
 "Belum bisa mengecek, coba lagi nanti.": "Could not check, try again later.",
-"Baru di versi ini: Bagikan, Tema, dan Pengaturan pindah ke bar atas, nomor versi tampil di layar utama, dan tombolnya lebih rapi.": "New in this version: Share, Theme, and Settings moved to the top bar, the version number shows on the main screen, and the buttons look cleaner."
+"Baru di versi ini: proses unduh dan pasang pembaruan sekarang terlihat di bar.": "New in this version: a bar now shows the update being downloaded and installed."
 }
