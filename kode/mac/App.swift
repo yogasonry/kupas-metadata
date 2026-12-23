@@ -100,7 +100,7 @@ enum Tone {
         return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(d) : c(l) })
     }
     static let bg = pair(0xCFAE82, 0x251810), paper = pair(0xEFE3CF, 0x35241A), ink = pair(0x2B1A12, 0xE2C79F)
-    static let accent = pair(0x2C3A63, 0x475A92), bad = pair(0x961B16, 0xFF9F94)
+    static let accent = pair(0x2C3A63, 0x475A92), bad = pair(0x961B16, 0xFF9F94), red = pair(0xB3120C, 0xFFA79C)
     static let trace = pair(0xF3DBA0, 0x5E471B), waiting = pair(0xFFFAF0, 0x4A3525), clean = pair(0xD9E2BD, 0x3D4A2C), failed = pair(0xF4D2C4, 0x5A2A22)
     static var line: Color { ink.opacity(0.25) }
 }
@@ -135,11 +135,17 @@ enum Theme: String, CaseIterable {
 
 struct Row: View {
     let item: Item
+    /// AI traces that are still in the file stand out in red.
+    private func line(_ s: String) -> Text {
+        guard item.isReady, item.hasAI, let ai = item.found?.ai else { return Text(s).font(.text(13)) }
+        let head = "Ada jejak AI: " + ai.joined(separator: ", ")
+        return Text(head).font(.bold(13)).foregroundColor(Tone.red) + Text(String(s.dropFirst(head.count))).font(.text(13))
+    }
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.url.lastPathComponent).font(.bold(14)).lineLimit(1).truncationMode(.middle)
-                if let s = item.story { Text(s).font(.text(13)).lineLimit(1).truncationMode(.tail).help(s) }
+                if let s = item.story { line(s).lineLimit(1).truncationMode(.tail).help(s) }
             }
             Spacer(minLength: 8)
             detail.font(.text(14)).lineLimit(1).fixedSize()
