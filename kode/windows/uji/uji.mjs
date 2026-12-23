@@ -1,6 +1,6 @@
 // Drives the running app through WebView2's debugging port.
 import fs from 'fs'; import os from 'os'; import path from 'path'; import { execFileSync } from 'child_process';
-const mode = process.argv[2], wait = t => new Promise(r => setTimeout(r, t)); let page, bad = 0;
+const mode = process.argv[2], wait = t => new Promise(r => setTimeout(r, t)); let page, bad = 0; const versi = JSON.parse(fs.readFileSync('tauri.conf.json')).version.replace(/\.0$/, '');
 const cek = (n, ok, x = '') => { console.log(ok ? 'ok   ' : 'GAGAL', n, x); if (!ok) bad++; };
 for (let i = 0; i < 40 && !page; i++) { await wait(500); page = await fetch('http://127.0.0.1:9222/json').then(r => r.json()).then(l => l.find(p => p.type === 'page' && p.url.includes('tauri'))).catch(() => 0); }
 const desk = n => execFileSync('powershell', ['-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\hasil\\${n}.png")`]);
@@ -26,7 +26,7 @@ if (mode === 'pakai') {
   cek('file tersimpan bersih', got.length && got.every(f => !fs.readFileSync(path.join(D, f)).includes('Steps')));
   cek('hasil bisa dilihat', (await js("items.every(i => i.saved && i.path)")) === true);
   await js("document.querySelector('#list li button').click()"); await wait(300); cek('detail', (await js("$('disi').innerText"))?.includes('Seed: 1')); await shot('detail'); await js("$('detail').close(); $('atur').click()"); await wait(500); await shot('pengaturan');
-  await js("$('cekversi').click()"); await wait(6000); const tv = await js("$('tentang').textContent"); cek('detail versi', /^Versi 2\.5 untuk Windows\. (Ini sudah|Ada versi|Belum bisa)/.test(tv), tv);
+  await js("$('cekversi').click()"); await wait(6000); const tv = await js("$('tentang').textContent"); cek('detail versi', tv.startsWith(`Versi ${versi} untuk Windows. `) && /(Ini sudah|Ada versi|Belum bisa)/.test(tv), tv);
   await js("$('f-simpan-pilih').click()"); await wait(800); cek('folder simpan', (await js("$('f-simpan').textContent"))?.endsWith('simpan')); await js("$('b-en').click()"); await wait(300); await shot('inggris'); cek('bahasa Inggris', (await js("$('pick').textContent")) === 'Choose files'); await js("$('b-id').click(); $('f-simpan-awal').click(); $('pengaturan').close(); $('clear').click()"); await wait(500);
   // right-click while the app is open, and a file that lands in the automatic folder
   const kotor = fs.readFileSync(path.join(D, got[0]));
