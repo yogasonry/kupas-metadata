@@ -51,6 +51,7 @@ struct Item: Identifiable {
     @Published var items: [Item] = []
     @Published private(set) var cleaned = 0
     @Published var settings = false
+    @Published var about = false   // settings opened from the version in the footer
     @Published var detail: Item?
     private var running = false
     private var results = Set<URL>()                              // written by this app, so never "new" in the automatic folder
@@ -194,7 +195,7 @@ struct Row: View {
         return Text(head).font(.bold(13)).foregroundColor(Tone.red) + Text(String(s.dropFirst(head.count))).font(.text(13))
     }
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 9) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.url.lastPathComponent).font(.bold(14)).lineLimit(1).truncationMode(.middle)
                 if let s = item.story { line(s).lineLimit(1).truncationMode(.tail).help(s) }
@@ -203,11 +204,11 @@ struct Row: View {
             detail.font(.text(14)).lineLimit(1).fixedSize()
             switch item.state { case .checking, .working: ProgressView().controlSize(.mini); default: EmptyView() }
             if let f = item.found, !f.rows.isEmpty {
-                Button { Store.shared.detail = item } label: { Text(t("Detail")).font(.bold(14)).underline() }.buttonStyle(.plain).accessibilityLabel(t("Detail {}", item.url.lastPathComponent))
+                Button { Store.shared.detail = item } label: { Text(t("Detail")) }.buttonStyle(Soft()).accessibilityLabel(t("Detail {}", item.url.lastPathComponent))
             }
             if case .done(let u) = item.state {
-                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Text(t("Lihat")).font(.bold(14)).underline() }
-                    .buttonStyle(.plain).help(t("Tampilkan di Finder")).accessibilityLabel(t("Tampilkan {} di Finder", u.lastPathComponent))
+                Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Text(t("Lihat")) }
+                    .buttonStyle(Soft()).help(t("Tampilkan di Finder")).accessibilityLabel(t("Tampilkan {} di Finder", u.lastPathComponent))
             }
         }
         .padding(.horizontal, 12).frame(height: 48)
@@ -235,7 +236,7 @@ struct DetailView: View {
     @State private var copied = ""
     private var cleaned: Bool { if case .done = item.state { return true }; return false }
     private func copy(_ k: String, _ v: String) -> some View {
-        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(v, forType: .string); copied = v } label: { Text(t(copied == v ? "Disalin" : "Salin")).font(.bold(14)).underline() }.buttonStyle(.plain).accessibilityLabel(t("Salin") + " " + t(k))
+        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(v, forType: .string); copied = v } label: { Text(t(copied == v ? "Disalin" : "Salin")) }.buttonStyle(Soft()).accessibilityLabel(t("Salin") + " " + t(k))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -290,7 +291,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 7) { Text(t(title)).font(.bold(16)); c() }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13).overlay(alignment: .top) { Tone.line.frame(height: 1) }
     }
-    private func link(_ s: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Text(t(s)).font(.bold(15)).underline() }.buttonStyle(.plain) }
+    private func link(_ s: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Text(t(s)) }.buttonStyle(Soft()) }
     private func choose(_ k: String) -> URL? {
         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.prompt = t("Pilih folder")
         guard p.runModal() == .OK, let u = p.url else { return Atur.folder(k) }
@@ -300,7 +301,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHead(title: t("Pengaturan")) { dismiss() }
-            if room < 690 { ScrollView { parts }.frame(height: max(300, room)) } else { parts }
+            if room < 690 { ScrollViewReader { r in ScrollView { parts.id(0) }.frame(height: max(300, room)).onAppear { if Store.shared.about { DispatchQueue.main.async { r.scrollTo(0, anchor: .bottom) } } } } } else { parts }
         }
         .fixedSize(horizontal: false, vertical: true).frame(width: 560).foregroundStyle(Tone.ink).background(Tone.paper)
     }
@@ -347,10 +348,51 @@ struct SettingsView: View {
                         if updater.state != .none { link(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { dismiss(); Task { await updater.proceed() } }.disabled(store.busy) }
                         else { link("Cek versi baru") { checked = "Mengecek..."; Task { checked = await updater.check() ? "Ini sudah yang terbaru." : "Belum bisa mengecek, coba lagi nanti." } }.disabled(checked == "Mengecek...") }
                     }
-                    Text(t("Baru di versi ini: detail metadata, pilihan data yang dihapus, format audio, GIF, dan PDF, juga bahasa Inggris.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
+                    Text(t("Baru di versi ini: Bagikan, Tema, dan Pengaturan pindah ke bar atas, nomor versi tampil di layar utama, dan tombolnya lebih rapi.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
                     if Atur.jumlah > 0 { Text(t("Sudah {} file dikupas di perangkat ini.", String(Atur.jumlah)) + " " + t("Hitungan ini cuma tersimpan di sini.")).font(.text(14)) }
                 }
             }.padding(.horizontal, 20).padding(.bottom, 20)
+    }
+}
+
+/// Clickable words in the footer: bold, underlined only under the pointer.
+struct Quiet: View {
+    let text: String
+    @State private var over = false
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.bold(14)).underline(over).padding(.vertical, 3).contentShape(Rectangle()).onHover { over = $0 } }
+}
+
+/// The settings icon, drawn like the one in the web version.
+struct Sliders: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        for (a, b, y) in [(4.0, 13.0, 7.0), (19, 20, 7), (4, 5, 17), (11, 20, 17)] { p.move(to: CGPoint(x: a, y: y)); p.addLine(to: CGPoint(x: b, y: y)) }
+        for (x, y) in [(16.0, 7.0), (8, 17)] { p.addEllipse(in: CGRect(x: x - 2.7, y: y - 2.7, width: 5.4, height: 5.4)) }
+        return p.applying(CGAffineTransform(scaleX: r.width / 24, y: r.height / 24))
+    }
+}
+/// Small secondary button: a soft fill that darkens under the pointer.
+struct Soft: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View { Fill(label: c.label, down: c.isPressed) }
+    private struct Fill<L: View>: View {
+        let label: L, down: Bool
+        @State private var over = false
+        @Environment(\.isEnabled) private var on
+        var body: some View {
+            label.font(.bold(14)).padding(.horizontal, 11).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Tone.ink.opacity(down ? 0.24 : over && on ? 0.18 : 0.09))).opacity(on ? 1 : 0.45).contentShape(Rectangle()).onHover { over = $0 }
+        }
+    }
+}
+/// Icon button in the top bar; its name shows as a tooltip.
+struct Tool: View {
+    let symbol: String?
+    @State private var over = false
+    init(_ symbol: String? = nil) { self.symbol = symbol }
+    var body: some View {
+        Group { if let symbol { Image(systemName: symbol).font(.system(size: 17, weight: .medium)) } else { Sliders().stroke(style: StrokeStyle(lineWidth: 1.7, lineCap: .round)).frame(width: 21, height: 21) } }.frame(width: 36, height: 30)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Tone.ink.opacity(over ? 0.1 : 0))).contentShape(Rectangle()).onHover { over = $0 }
     }
 }
 
@@ -412,7 +454,7 @@ struct ContentView: View {
                     HStack(spacing: 10) {
                         Text(summary).font(.text(15))
                         Spacer()
-                        Button { store.items.removeAll() } label: { Text(t("Kosongkan")).font(.bold(14)).underline() }.buttonStyle(.plain).disabled(store.busy).padding(.trailing, 8)
+                        Button { store.items.removeAll() } label: { Text(t("Kosongkan")) }.buttonStyle(Soft()).disabled(store.busy)
                         if store.outputs.isEmpty || !store.ready.isEmpty {
                             Button(t(store.ready.count > 1 ? "Bersihkan semua" : "Bersihkan")) { store.cleanAll() }.buttonStyle(KupasButton()).disabled(store.busy || store.ready.isEmpty)
                         } else {
@@ -423,11 +465,12 @@ struct ContentView: View {
                     Text(t("Filemu nggak ke mana-mana. Watermark SynthID nggak bisa dibaca atau dihapus.")).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                     Color.clear.frame(height: 10)
                 }
-                footer
+                credit.frame(maxWidth: .infinity)
             }
             .font(.text(15)).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 14).fixedSize(horizontal: false, vertical: !compact)
         }
         .frame(minWidth: 560, minHeight: 600)
+        .overlay(alignment: .topTrailing) { tools.ignoresSafeArea(edges: .top) }
         .foregroundStyle(Tone.ink).tint(Tone.ink).background(Tone.paper.ignoresSafeArea())
         .onAppear { NSApp.appearance = theme.appearance }.onChange(of: theme) { NSApp.appearance = $0.appearance }
         .task {
@@ -441,7 +484,7 @@ struct ContentView: View {
         }
         .task { await store.watch() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await updater.checkAgain() } }
-        .sheet(isPresented: $store.settings) { SettingsView() }.sheet(item: $store.detail) { DetailView(item: $0) }
+        .sheet(isPresented: $store.settings, onDismiss: { store.about = false }) { SettingsView() }.sheet(item: $store.detail) { DetailView(item: $0) }
         .onChange(of: compact) { if $0 { tell(0) } }
         .task { try? await Task.sleep(nanoseconds: 2_500_000_000); if page == 0, !compact { wiggle() } }
         .onChange(of: store.cleaned) { _ in if !store.outputs.isEmpty { showPeel() } }
@@ -451,7 +494,7 @@ struct ContentView: View {
     private var news: some View {
         HStack(spacing: 12) {
             Text(updater.text).frame(maxWidth: .infinity, alignment: .leading)
-            if updater.state == .failed { Link(t("Unduh manual"), destination: URL(string: "https://kupasmeta.pages.dev")!).font(.bold(14)).underline() }
+            if updater.state == .failed { Link(t("Unduh manual"), destination: URL(string: "https://kupasmeta.pages.dev")!).buttonStyle(Soft()) }
             if case .loading = updater.state { ProgressView().controlSize(.small).padding(.trailing, 8).frame(height: 36) }
             else { Button(t(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui")) { Task { await updater.proceed() } }.buttonStyle(KupasButton()).disabled(store.busy) }
         }
@@ -477,37 +520,36 @@ struct ContentView: View {
             Text("\u{1B13}\u{1B38}\u{1B27}\u{1B32}\u{1B44}\u{1B2B}\u{1B3E}\u{1B22}\u{1B24}\u{1B22}").font(.aksara(19)).accessibilityHidden(true)
         }.fixedSize()
     }
-    private func label(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 9) { Image(systemName: symbol).font(.system(size: 23, weight: .medium)); Text(text).font(.bold(16)) }
-            .frame(height: 40).contentShape(Rectangle())
-    }
     private var share: some View {
-        ShareLink(item: URL(string: "https://kupasmeta.pages.dev")!, message: Text(t("Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis."))) { label("square.and.arrow.up", t("Bagikan aplikasi")) }
-            .buttonStyle(.plain).help(t("Bagikan tautan Kupas Metadata"))
+        ShareLink(item: URL(string: "https://kupasmeta.pages.dev")!, message: Text(t("Hapus lokasi, prompt AI, dan data kamera dari foto dan video. Gratis."))) { Tool("square.and.arrow.up") }
+            .buttonStyle(.plain).help(t("Bagikan aplikasi")).accessibilityLabel(t("Bagikan aplikasi"))
     }
     private var look: some View {
-        Button { theme = theme.next } label: { label(theme.symbol, t("Tema")) }
+        Button { theme = theme.next } label: { Tool(theme.symbol) }
             .buttonStyle(.plain).help(t("Tema: {}", t(theme.label))).accessibilityLabel(t("Tema, sekarang {}", t(theme.label)))
     }
+    private var setup: some View {
+        Button { store.settings = true } label: { Tool() }.buttonStyle(.plain).help(t("Pengaturan")).accessibilityLabel(t("Pengaturan"))
+    }
+    private var rule: some View { Rectangle().fill(Tone.ink.opacity(0.35)).frame(width: 1, height: 13).accessibilityHidden(true) }
     private var credit: some View {
         VStack(spacing: 4) {
             brand
-            HStack(spacing: 0) {
-                Text(t("Dibuat oleh") + " ")
-                Link(destination: URL(string: "https://www.instagram.com/yogasonry")!) { Text("@yogasonry").underline() }.help(t("Buka Instagram @yogasonry"))
-                Text(", 2026 · ")
-                Button { lang = lang == "en" ? "id" : "en" } label: { Text(lang == "en" ? "Bahasa Indonesia" : "English").underline() }.buttonStyle(.plain)
+            HStack(spacing: 12) {
+                Button { store.about = true; store.settings = true } label: { Quiet(t("Versi {}", Updater.current)) }.buttonStyle(.plain).help(t("Tentang aplikasi"))
+                rule
+                HStack(spacing: 4) {
+                    Text(t("Dibuat oleh"))
+                    Link(destination: URL(string: "https://www.instagram.com/yogasonry")!) { Quiet("@yogasonry") }.buttonStyle(.plain).help(t("Buka Instagram @yogasonry"))
+                }
+                rule
+                Button { lang = lang == "en" ? "id" : "en" } label: { Quiet(lang == "en" ? "Indonesia" : "English") }.buttonStyle(.plain)
             }.font(.text(14))
         }.fixedSize()
     }
-    /// Share on the left, theme on the right; narrow windows put them under the name.
-    private var footer: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .bottom, spacing: 0) {
-                share.frame(width: 178, alignment: .leading); Spacer(minLength: 8); credit; Spacer(minLength: 8); look.frame(width: 178, alignment: .trailing)
-            }
-            VStack(spacing: 4) { credit; HStack { share; Spacer(minLength: 8); look } }
-        }
+    /// Beside the window buttons, outside the drop area.
+    private var tools: some View {
+        HStack(spacing: 4) { share; look; setup }.padding(.trailing, 14).frame(height: 38)
     }
     private func salak(_ height: CGFloat) -> some View {
         ZStack { fruit("salak-kupas", shown: peeled); fruit("salak-utuh", shown: !peeled) }
@@ -553,10 +595,6 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
             .contentShape(Rectangle()).onTapGesture { store.pick() }.onHover { pointed = $0 }
-            .overlay(alignment: .topTrailing) {
-                Button { store.settings = true } label: { Image(systemName: "slider.horizontal.2.square").font(.system(size: 21, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).padding(8).help(t("Pengaturan")).accessibilityLabel(t("Pengaturan"))
-            }
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
         .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg.ignoresSafeArea())
