@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod versi;
-use tauri::{webview::{DownloadEvent, NewWindowResponse}, AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{webview::{DownloadEvent, NewWindowResponse, PermissionKind, PermissionResponse}, AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 use versi::Versi;
 
@@ -38,6 +38,8 @@ fn main() {
                 .initialization_script(include_str!("jembatan.js")).initialization_script(extra)
                 .on_navigation(|u| u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost"))
                 .on_new_window(move |u, _| { if u.as_str() == INSTAGRAM { let _ = link.opener().open_url(INSTAGRAM, None::<&str>); } NewWindowResponse::Deny })
+                // Saving several files at once counts as automatic downloads; the app needs no other permission.
+                .on_permission_request(|_, k| if matches!(k, PermissionKind::AutomaticDownloads) { PermissionResponse::Allow } else { PermissionResponse::Deny })
                 // Saved files go to Downloads and are shown in the folder.
                 .on_download(move |_, e| {
                     match e {
