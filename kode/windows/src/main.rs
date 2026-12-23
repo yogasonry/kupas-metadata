@@ -32,7 +32,7 @@ fn main() {
             #[cfg(not(feature = "uji"))] let extra = String::new();
             let (link, save) = (app.handle().clone(), app.handle().clone());
             // No system title bar: the page draws its own strip, Windows keeps the shadow, rounded corners and resizing.
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kupas Metadata").inner_size(780.0, 760.0).min_inner_size(480.0, 540.0).center().decorations(false).shadow(true)
                 .disable_drag_drop_handler()                                        // the page handles dropped files itself
                 .initialization_script(include_str!("jembatan.js")).initialization_script(extra)
@@ -47,7 +47,10 @@ fn main() {
                     }
                     true
                 })
-                .build()?;
+                ;
+            // Test builds pass the debugging port on themselves.
+            #[cfg(feature = "uji")] let window = match std::env::var("KUPAS_ARGUMEN") { Ok(a) => window.additional_browser_args(&a), _ => window };
+            window.build()?;
             Ok(())
         })
         .run(tauri::generate_context!()).expect("Kupas Metadata tidak bisa dibuka");
