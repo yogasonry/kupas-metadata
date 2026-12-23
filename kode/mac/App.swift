@@ -176,6 +176,7 @@ struct ContentView: View {
     @State private var peel: Task<Void, Never>?
     @State private var page = 0                    // 0: normal, otherwise which part of the story is told
     @State private var tilt = 0.0
+    @State private var invite = false
     /// Easter egg: click the salak and it peels itself and tells why it is a salak.
     private static let tale = [
         ("Kenapa salak Bali?", "Kulitnya bersisik kayak ular, tapi begitu dikupas isinya tetap utuh. Metadata juga gitu: kulitnya dibuang, gambarnya nggak berubah."),
@@ -183,6 +184,7 @@ struct ContentView: View {
         ("Cara ngupas salak", "Pencet ujungnya yang lancip sampai kulitnya retak, lalu tarik pelan. Kalau metadata lebih gampang: masukin file, klik Bersihkan."),
         ("Udah, aku malu!", "Kulitku habis kamu kupas. Sekarang giliran fotomu."),
     ]
+    private static let tip = "Pencet salaknya buat cari tahu tentang aplikasi ini"
     private func tell(_ n: Int) {
         guard n > 0 || page > 0 else { return }
         peel?.cancel(); page = n; peeled = n > 0
@@ -322,8 +324,14 @@ struct ContentView: View {
             .animation(still ? nil : .easeInOut(duration: 0.11), value: tilt)
             .animation(still ? nil : .spring(response: 0.35, dampingFraction: 0.5), value: hover)
             .animation(still ? nil : .spring(response: 0.45, dampingFraction: 0.6), value: peeled)
-            .contentShape(Rectangle()).onTapGesture { tell((page + 1) % (Self.tale.count + 1)) }.help("Kenapa salak Bali?")
-            .accessibilityElement().accessibilityLabel("Kenapa salak Bali?").accessibilityAddTraits(.isButton).accessibilityAction { tell((page + 1) % (Self.tale.count + 1)) }
+            .contentShape(Rectangle()).onTapGesture { tell((page + 1) % (Self.tale.count + 1)) }
+            .onHover { invite = $0; if $0 { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+            .overlay(alignment: .top) {
+                Text(Self.tip).font(.bold(14)).multilineTextAlignment(.center).frame(width: 200).padding(.vertical, 7).padding(.horizontal, 6)
+                    .foregroundStyle(Tone.paper).background(RoundedRectangle(cornerRadius: 9).fill(Tone.ink)).fixedSize().offset(y: -4)
+                    .opacity(invite && page == 0 && !hover ? 1 : 0).animation(still ? nil : .easeOut(duration: 0.15), value: invite).allowsHitTesting(false)
+            }
+            .accessibilityElement().accessibilityLabel(Self.tip).accessibilityAddTraits(.isButton).accessibilityAction { tell((page + 1) % (Self.tale.count + 1)) }
     }
     private func prompt(_ height: CGFloat) -> some View {
         VStack(spacing: 12) {
@@ -353,7 +361,6 @@ struct ContentView: View {
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Tone.paper.opacity(hover || pointed ? 1 : 0.6)))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(hover ? Tone.accent : Tone.ink, style: StrokeStyle(lineWidth: 2.5, dash: hover ? [] : [8, 6])))
             .contentShape(Rectangle()).onTapGesture { store.pick() }.onHover { pointed = $0 }
-            .help("Klik untuk memilih file")
         }
         .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 18)
         .frame(minHeight: 230, maxHeight: .infinity).background(Tone.bg.ignoresSafeArea())
