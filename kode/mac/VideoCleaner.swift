@@ -1,6 +1,9 @@
 import Foundation
 import JavaScriptCore
 
+/// What the metadata gives away: traces of AI tools, and other private data.
+struct Found: Decodable { let ai: [String]; let data: [String] }
+
 /// Runs the same engine as the browser and Windows versions (core.js), so no extra software is needed.
 enum VideoCleaner {
     static let extensions: Set<String> = ["mp4", "mov", "m4v", "mkv", "webm"]
@@ -23,17 +26,23 @@ enum VideoCleaner {
     }
     class TextDecoder { decode(u) { return __latin1(u.slice()); } }
     function __run(size, name) { MetaClean.clean(Blob.file(size), name).then(o => { for (const x of o.p) x.b ? __bytes(x.b.slice()) : __copy(x.o, x.n); __done(''); }).catch(e => __done(String(e && e.message || e))); }
+    function __look(size, name) { MetaClean.inspect(Blob.file(size), name).then(r => { __found(JSON.stringify(r)); __done(''); }).catch(e => __done(String(e && e.message || e))); }
     """
 
     static func clean(_ src: URL, to dst: URL) throws {
+        guard FileManager.default.createFile(atPath: dst.path, contents: nil) else { throw CleanError("Tidak bisa menulis di folder ini") }
+        do { let output = try FileHandle(forWritingTo: dst); defer { try? output.close() }; _ = try run("__run", src, output) }
+        catch { try? FileManager.default.removeItem(at: dst); throw error }
+    }
+    /// Reads photos and videos alike; the file is not changed.
+    static func inspect(_ src: URL) throws -> Found { try JSONDecoder().decode(Found.self, from: Data(run("__look", src, nil).utf8)) }
+
+    private static func run(_ job: String, _ src: URL, _ output: FileHandle?) throws -> String {
         guard let core = Bundle.main.url(forResource: "core", withExtension: "js"),
               let engine = try? String(contentsOf: core, encoding: .utf8), let ctx = JSContext() else { throw CleanError("Aplikasi tidak lengkap, pasang ulang") }
         let input = try FileHandle(forReadingFrom: src); defer { try? input.close() }
         let size = try input.seekToEnd()
-        guard FileManager.default.createFile(atPath: dst.path, contents: nil) else { throw CleanError("Tidak bisa menulis di folder ini") }
-        var ok = false; defer { if !ok { try? FileManager.default.removeItem(at: dst) } }
-        let output = try FileHandle(forWritingTo: dst); defer { try? output.close() }
-        var problem: String?, ioError: Error?
+        var problem: String?, ioError: Error?, result = ""
 
         func load(_ offset: Double, _ count: Double) throws -> Data {
             try input.seek(toOffset: UInt64(offset))
@@ -59,34 +68,38 @@ enum VideoCleaner {
             }
         }
         let latin1: @convention(block) (JSValue) -> String = { v in autoreleasepool { String(data: data(v), encoding: .isoLatin1) ?? "" } }
-        let bytes: @convention(block) (JSValue) -> Void = { v in autoreleasepool { do { try output.write(contentsOf: data(v)) } catch { stop(error) } } }
+        let bytes: @convention(block) (JSValue) -> Void = { v in autoreleasepool { do { try output?.write(contentsOf: data(v)) } catch { stop(error) } } }
         let copy: @convention(block) (Double, Double) -> Void = { o, n in
             var at = o, left = n
             while left > 0, ioError == nil {
                 autoreleasepool {
                     let k = min(left, 8_388_608)
-                    do { try output.write(contentsOf: load(at, k)) } catch { stop(error) }
+                    do { try output?.write(contentsOf: load(at, k)) } catch { stop(error) }
                     at += k; left -= k
                 }
             }
         }
-        let done: @convention(block) (String) -> Void = { problem = $0 }
-        for (k, f) in [("__read", read as Any), ("__latin1", latin1), ("__bytes", bytes), ("__copy", copy), ("__done", done)] {
+        let done: @convention(block) (String) -> Void = { problem = $0 }, found: @convention(block) (String) -> Void = { result = $0 }
+        for (k, f) in [("__read", read as Any), ("__latin1", latin1), ("__bytes", bytes), ("__copy", copy), ("__done", done), ("__found", found)] {
             ctx.setObject(f, forKeyedSubscript: k as NSString)
         }
         ctx.evaluateScript(shim + "\nglobalThis.Blob = Blob; globalThis.TextDecoder = TextDecoder;"); ctx.evaluateScript(engine)
-        ctx.objectForKeyedSubscript("__run")?.call(withArguments: [Double(size), src.lastPathComponent])
+        ctx.objectForKeyedSubscript(job)?.call(withArguments: [Double(size), src.lastPathComponent])
 
         if let e = ioError { throw e }
         guard let p = problem else { throw CleanError(ctx.exception?.toString() ?? "Video gagal diproses") }
         guard p.isEmpty else { throw CleanError(p) }
-        ok = true
+        return result
     }
 }
 
 enum Cleaner {
     static func isPhoto(_ u: URL) -> Bool { PhotoCleaner.extensions.contains(u.pathExtension.lowercased()) }
     static func isVideo(_ u: URL) -> Bool { VideoCleaner.extensions.contains(u.pathExtension.lowercased()) }
+    static func inspect(_ src: URL) throws -> Found {
+        guard isPhoto(src) || isVideo(src) else { throw CleanError("Format tidak didukung") }
+        return try VideoCleaner.inspect(src)
+    }
     static func clean(_ src: URL) throws -> URL {
         let base = src.deletingPathExtension().lastPathComponent, dir = src.deletingLastPathComponent()
         var n = 1, dst: URL
