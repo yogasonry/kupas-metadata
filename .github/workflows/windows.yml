@@ -1,0 +1,26 @@
+name: Windows
+# Builds the installer on a real Windows machine and tries it out: install over 2.3, clean files, update itself.
+on: [workflow_dispatch]
+permissions: { contents: read }
+jobs:
+  buat:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: kode/windows } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p hasil
+          npx -y @tauri-apps/cli@2 build
+          cp target/release/bundle/nsis/*-setup.exe hasil/Kupas-Metadata-Windows.exe
+          npx -y @tauri-apps/cli@2 build --no-bundle --features uji
+          cp target/release/kupas-metadata.exe uji/uji.exe
+          ls -l hasil
+      - name: Uji
+        shell: pwsh
+        run: ./uji/uji.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: kupas-metadata-windows, path: kode/windows/hasil }
