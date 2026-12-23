@@ -20,13 +20,49 @@ globalThis.MetaClean = (() => {
     } catch {} return 1;
   };
 
-  function jpeg(b) {
+  // Reads what the cleaners are about to drop. Every cleaner hands its dropped parts to `see`, so the report matches the removal.
+  const latin = new TextDecoder('latin1'), AI = [
+    ['ditandai dibuat AI', /trainedAlgorithmicMedia/], ['ditandai diedit AI', /compositeWithTrainedAlgorithmicMedia/], ['label AIGC', /AIGC[\s\S]{0,24}(Label|GeneratingTool)|AIGC[\s\S]{0,4000}?ContentProducer/],
+    ['Stable Diffusion', /Steps: \d+, Sampler: |Stable ?Diffusion/i], ['ComfyUI', /"class_type"|ComfyUI/], ['InvokeAI', /invokeai/i], ['NovelAI', /NovelAI/], ['Midjourney', /Midjourney/i],
+    ['OpenAI', /OpenAI|ChatGPT|DALL.{1,3}E ?[23]/], ['Google AI', /(Made|Edited|Created) with Google AI|Google Generative AI/i], ['Adobe Firefly', /Adobe[ _]Firefly|Firefly (Image|Video)/i],
+    ['Leonardo.Ai', /Leonardo\.Ai/i], ['Ideogram', /Ideogram ?AI|ideogram\.ai/i], ['Runway', /RunwayML|Runway AI/i], ['Kling', /Kling ?AI/i]];
+  function reader() {
+    const ai = new Set(), data = new Set(); let all = '', camera = '', other = false;
+    const see = {
+      note: x => data.add(x),
+      text(b) { const t = latin.decode(b.subarray(0, 1 << 22)).replace(/\0/g, ''); if (/\S/.test(t)) { all += '\n' + t; other = true; } },
+      camera(x) { x = x.replace(/[^ -~]/g, '').trim(); if (x && x.length < 40 && !x.includes('{') && !camera.includes(x)) camera = x.startsWith(camera) ? x : camera + ' ' + x; },
+      key(k, b) { see.text(b); if (k === 'parameters') ai.add('Stable Diffusion'); if (k === 'Software') data.add('Software'); if ((k === 'prompt' || k === 'workflow') && !/"class_type"/.test(all)) ai.add('prompt AI'); },
+      exif(t) {
+        const le = t[0] === 0x49, n = (i, c) => { let v = 0; for (let k = 0; k < c; k++) v = v * 256 + (t[le ? i+c-1-k : i+k] || 0); return v; }, size = [0,1,1,2,4,8,1,1,2,4,8,4,8];
+        const dir = (at, f) => { if (at && at + 2 <= t.length) for (let k = 0, c = Math.min(n(at, 2), 512); k < c; k++) { const e = at+2+k*12, len = n(e+4, 4) * (size[n(e+2, 2)] || 1), p = len > 4 ? n(e+8, 4) : e+8; f(n(e, 2), t.subarray(p, p+len), n(e+8, 4)); } };
+        const str = b => latin.decode(b).replace(/\0/g, '').trim();
+        const main = (id, v, at) => {
+          if (id === 0x10F || id === 0x110) see.camera(str(v)); else if (id === 0x131) { if (str(v)) data.add('Software'); } else if ((id === 0x132 || id === 0x9003) && /[1-9]/.test(str(v))) data.add('Tanggal');
+          else if (id === 0x8769) dir(at, (i, w) => { if (i !== 0x8769) main(i, w, 0); }); else if (id === 0x8825) dir(at, (i, w) => { if (i === 2 && w.some(x => x)) data.add('Lokasi GPS'); });
+          if ([0x10E,0x10F,0x110,0x131,0x13B,0x8298,0x9286,0x9C9B,0x9C9C,0x9C9D,0x9C9E,0x9C9F].includes(id)) see.text(v);
+        };
+        dir(n(4, 4), main);
+      },
+      result() {
+        for (const [k, p] of AI) if (p.test(all)) ai.add(k);
+        if (/GPSLatitude|location\.ISO6709|\xA9xyz|loci|\bLOCATION/.test(all)) data.add('Lokasi GPS');
+        if (/c2pa\.(claim|assertions|signature)|jumbc2pa|c2pa\.org/.test(all)) data.add('Catatan asal C2PA');
+        const list = ['Lokasi GPS', ...(camera ? ['Kamera ' + camera.trim()] : []), 'Tanggal', 'Software', 'Catatan asal C2PA'].filter(x => data.has(x) || x.startsWith('Kamera '));
+        list.push(...[...data].filter(x => !list.includes(x))); if (other && !list.length && !ai.size) list.push('Data lain');
+        return { ai: [...ai], data: list };
+      } };
+    return see;
+  }
+
+  function jpeg(b, see) {
     const out = [b.subarray(0, 2)]; let i = 2, ori = 1, at = -1;
     while (i + 1 < b.length) {
       if (b[i] !== 0xFF) bad('Struktur JPEG rusak');
       const m = b[i+1];
       if (m === 0xFF) { i++; continue; }
       if (m === 0xD9) {
+        if (see && b.length > i+2) see.text(b.subarray(i+2));
         out.push(Uint8Array.of(0xFF, 0xD9));
         if (ori !== 1) { const p = [...enc('Exif\0\0'), ...oriTiff(ori)]; out.splice(at, 0, Uint8Array.from([0xFF,0xE1,0,p.length+2,...p])); }
         return out;
@@ -40,7 +76,7 @@ globalThis.MetaClean = (() => {
       else if ((m >= 0xE1 && m <= 0xEF) || m === 0xFE) keep = false;
       if (m === 0xE1 && ori === 1 && starts(b, i+4, 'Exif\0\0')) ori = readOri(b.slice(i+10, end));
       if (at < 0 && m !== 0xE0) at = out.length;
-      if (keep) out.push(b.subarray(i, end));
+      if (keep) out.push(b.subarray(i, end)); else if (see) starts(b, i+4, 'Exif\0\0') ? see.exif(b.slice(i+10, end)) : see.text(b.subarray(i+4, end));
       i = end;
       if (m === 0xDA) {
         const s = i;
@@ -53,14 +89,16 @@ globalThis.MetaClean = (() => {
 
   const PNG_KEEP = new Set('IHDR PLTE IDAT IEND tRNS iCCP sRGB gAMA cHRM cICP mDCV cLLI sBIT bKGD pHYs acTL fcTL fdAT'.split(' '));
   const crc = d => { let c = ~0; for (const x of d) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
-  function png(b) {
+  function png(b, see) {
     const out = [b.subarray(0, 8)]; let i = 8, ori = 1;
     while (i < b.length) {
       const len = be(b, i, 4), end = i + 12 + len, t = tag(b, i+4);
       if (end > b.length) bad('Struktur PNG rusak');
       if (t === 'eXIf') ori = readOri(b.slice(i+8, end-4));
       if (PNG_KEEP.has(t)) out.push(b.subarray(i, end));
+      else if (see) { const d = b.subarray(i+8, end-4), z = d.indexOf(0); t === 'eXIf' ? see.exif(b.slice(i+8, end-4)) : t === 'tIME' ? see.note('Tanggal') : /^[tiz]TXt$/.test(t) && z > 0 ? see.key(latin.decode(d.subarray(0, z)), d) : see.text(b.subarray(i+4, end-4)); }
       if (t === 'IEND') {
+        if (see && b.length > end) see.text(b.subarray(end));
         if (ori !== 1) { const c = [...enc('eXIf'), ...oriTiff(ori)]; out.splice(2, 0, Uint8Array.from([...b32(c.length-4), ...c, ...b32(crc(c))])); }
         return out;
       }
@@ -69,7 +107,7 @@ globalThis.MetaClean = (() => {
     bad('PNG tidak lengkap');
   }
 
-  function webp(b) {
+  function webp(b, see) {
     const le = v => b32(v).reverse(), out = []; let i = 12, x = null, ori = 1;
     while (i + 8 <= b.length) {
       const len = b[i+4] + b[i+5]*256 + b[i+6]*65536 + b[i+7]*16777216, end = i + 8 + len, t = tag(b, i);
@@ -78,7 +116,7 @@ globalThis.MetaClean = (() => {
       if (['VP8 ','VP8L','VP8X','ALPH','ANIM','ANMF','ICCP'].includes(t)) {
         const c = b.slice(i, end); if (t === 'VP8X') { x = c; c[8] &= ~0x0C; }
         out.push(c); if (len % 2) out.push(new Uint8Array(1));
-      }
+      } else if (see) t === 'EXIF' ? see.exif(starts(b, i+8, 'Exif\0\0') ? b.slice(i+14, end) : b.slice(i+8, end)) : see.text(b.subarray(i, end));
       i = end + len % 2;
     }
     if (x && ori !== 1) { x[8] |= 8; const e = oriTiff(ori); out.push(Uint8Array.from([...enc('EXIF'), ...le(e.length), ...e])); }
@@ -101,14 +139,15 @@ globalThis.MetaClean = (() => {
   // Phones append private data after the picture or video (Samsung sefd, motion photos), so only known boxes stay.
   const MEDIA = ['ftyp','styp','meta','moov','moof','mdat','mfra','sidx','ssix','prft','wide','pdin'];
   const times = (b, x) => b.fill(0, x.body+4, x.body + (b[x.body] === 1 ? 20 : 12));
-  const scrub = (b, x) => { for (const y of boxes(b, x.body, x.end)) {     // moving AVIF/HEIC: dates and user data
-    if (['udta','meta','uuid'].includes(y.type)) free(b, y); else if (['mvhd','tkhd','mdhd'].includes(y.type)) times(b, y); else if (['trak','mdia'].includes(y.type)) scrub(b, y); } };
+  const dated = (b, x) => be(b, x.body + 4, b[x.body] === 1 ? 8 : 4) > 0;
+  const scrub = (b, x, see) => { for (const y of boxes(b, x.body, x.end)) {     // moving AVIF/HEIC: dates and user data
+    if (['udta','meta','uuid'].includes(y.type)) { see?.text(b.subarray(y.body, y.end)); free(b, y); } else if (['mvhd','tkhd','mdhd'].includes(y.type)) { if (see && y.type === 'mvhd' && dated(b, y)) see.note('Tanggal'); times(b, y); } else if (['trak','mdia'].includes(y.type)) scrub(b, y, see); } };
 
-  function heif(src) {
+  function heif(src, see) {
     const b = src.slice(), top = boxes(src, 0, src.length), meta = top.find(x => x.type === 'meta');
     const no = () => bad('Varian HEIC/AVIF ini belum didukung');
     if (!meta) no();
-    for (const x of top) if (!MEDIA.includes(x.type)) free(b, x); else if (x.type === 'moov') scrub(b, x);
+    for (const x of top) if (!MEDIA.includes(x.type)) { see?.text(b.subarray(x.body, x.end)); free(b, x); } else if (x.type === 'moov') scrub(b, x, see);
     const kids = boxes(src, meta.body+4, meta.end), kid = t => kids.find(x => x.type === t), target = new Map();
     const iinf = kid('iinf');
     if (iinf) for (const e of boxes(src, iinf.body + 4 + (src[iinf.body] === 0 ? 2 : 4), iinf.end)) {
@@ -129,6 +168,7 @@ globalThis.MetaClean = (() => {
         if (method > 1 || !len) no();
         if (method === 1 && !idat) bad();
         const s = base + off + (method === 1 ? idat.body : 0); if (s + len > b.length) bad();
+        if (see) target.get(id) === 'Exif' ? see.exif(src.slice(s + 4 + be(src, s, 4), s+len)) : see.text(src.subarray(s, s+len));
         const isExif = target.get(id) === 'Exif', blank = [0,0,0,0,...oriTiff(1)];
         b.fill(isExif ? 0 : 32, s, s+len);
         if (isExif && len >= blank.length) b.set(blank, s);        // strict readers need a valid empty EXIF
@@ -152,7 +192,15 @@ globalThis.MetaClean = (() => {
     return out;
   }
 
-  async function mp4(f) {
+  // Camera names in phone videos: QuickTime key list (iPhone) or ©mak / ©mod.
+  function named(b, x, see) {
+    const s = x.body + (x.type === 'meta' && be(b, x.body, 4) === 0 ? 4 : 0); let k; try { k = boxes(b, s, x.end); } catch { return; }
+    const keys = k.find(y => y.type === 'keys'), ilst = k.find(y => y.type === 'ilst'), str = (a, e) => latin.decode(b.subarray(a, e));
+    for (const y of k) if (y.type === '\xA9mak' || y.type === '\xA9mod') see.camera(str(y.body+4, y.end)); else if (y.type === 'meta') named(b, y, see);
+    if (keys && ilst) { const names = boxes(b, keys.body+8, keys.end).map(y => str(y.body, y.end));
+      for (const y of boxes(b, ilst.body, ilst.end)) if (/\.(make|model)$/.test(names[be(b, y.start+4, 4) - 1])) see.camera(str(y.body+16, y.end)); }
+  }
+  async function mp4(f, see) {
     const top = []; let i = 0;
     while (i + 8 <= f.size) {
       const h = await read(f, i, i+16); let n = be(h, 0, 4), k = 8;
@@ -163,15 +211,17 @@ globalThis.MetaClean = (() => {
     const mv = top.find(x => x.type === 'moov'); if (!mv) bad('Video tidak punya indeks (moov)');
     const patches = [];
     for (const x of top) if (x.type === 'meta' || !MEDIA.includes(x.type)) {
+      if (see) see.text(await read(f, x.body, Math.min(x.end, x.body + (1 << 22))));
       patches.push({ s: x.start+4, bytes: enc('free') }); if (x.end > x.body) patches.push({ s: x.body, e: x.end });
     }
     const b = await read(f, mv.start, mv.end), h = mv.body - mv.start, kids = boxes(b, h, b.length);
     const JUNK = ['udta','meta','uuid','free','skip'];
     if (kids.some(x => x.type === 'cmov')) bad('Video dengan indeks terkompresi belum didukung');
+    const drop = x => { if (see) { see.text(b.subarray(x.body, x.end)); try { named(b, x, see); } catch {} } free(b, x); };
     const fragmented = kids.some(x => x.type === 'mvex'), wipe = []; let vids = 0;
     for (const x of kids) {
-      if (JUNK.includes(x.type)) free(b, x);
-      else if (x.type === 'mvhd') times(b, x);
+      if (JUNK.includes(x.type)) drop(x);
+      else if (x.type === 'mvhd') { if (see && dated(b, x)) see.note('Tanggal'); times(b, x); }
       else if (x.type === 'trak') {
         const tk = boxes(b, x.body, x.end), mdia = tk.find(y => y.type === 'mdia'); if (!mdia) bad();
         const md = boxes(b, mdia.body, mdia.end), hd = md.find(y => y.type === 'hdlr'), minf = md.find(y => y.type === 'minf');
@@ -189,11 +239,12 @@ globalThis.MetaClean = (() => {
             for (let q = 0; q < per && s < cnt; q++, s++) len += fix || be(b, sz.body+12+s*4, 4);
             const o = be(b, co.body+8+(c-1)*w, w); if (len) wipe.push({ s: o, e: o+len });
           }
+          see?.note(['text','sbtl','subt','clcp'].includes(kind) ? 'Teks/subtitle' : kind === 'tmcd' ? 'Timecode' : 'Data sensor');
           free(b, x); continue;
         }
         if (kind === 'vide') vids++;
-        for (const y of tk) { if (JUNK.includes(y.type) || y.type === 'tref') free(b, y); if (y.type === 'tkhd') times(b, y); }
-        for (const y of md) { if (JUNK.includes(y.type)) free(b, y); if (y.type === 'mdhd') times(b, y); }
+        for (const y of tk) { if (JUNK.includes(y.type)) drop(y); else if (y.type === 'tref') free(b, y); if (y.type === 'tkhd') times(b, y); }
+        for (const y of md) { if (JUNK.includes(y.type)) drop(y); if (y.type === 'mdhd') times(b, y); }
         for (const y of [hd, ...mi.filter(z => z.type === 'hdlr')]) b.fill(0, y.body+24, y.end);
         const sd = get('stsd');
         if (kind === 'vide' && sd) for (const e of boxes(b, sd.body+8, sd.end)) if (e.end >= e.start+82) b.fill(0, e.start+50, e.start+82);
@@ -225,7 +276,7 @@ globalThis.MetaClean = (() => {
   };
   const toVoid = (b, x) => { b.fill(0, x.start, x.end); b.set(voidHead(x.end - x.start), x.start); };
   const TAGS = 0x1254C367, CHAP = 0x1043A770, ATT = 0x1941A469, INFO = 0x1549A966, TRACKS = 0x1654AE6B, SEEK = 0x114D9B74, CLUSTER = 0x1F43B675, CUES = 0x1C53BB6B, CRC = 0xBF, VOID = 0xEC;
-  async function mkv(f) {
+  async function mkv(f, see) {
     const at = async i => { const h = await read(f, i, i+16), x = el(h, 0); return { id: x.id, start: i, body: i+x.body, end: i+x.end, unknown: x.unknown }; };
     const head = await at(0), seg = await at(head.end); if (seg.id !== 0x18538067) bad('Struktur MKV/WebM rusak');
     const end = seg.unknown ? f.size : Math.min(seg.end, f.size), P = []; let i = seg.body;
@@ -234,6 +285,7 @@ globalThis.MetaClean = (() => {
       if (x.unknown) { if (x.id !== CLUSTER) bad('Struktur MKV/WebM rusak'); i = x.body; continue; }   // live recordings
       if (x.end > end) { if (x.id === CLUSTER || [0xA3,0xA0].includes(x.id)) break; bad('Struktur MKV/WebM rusak'); }
       if ([TAGS, CHAP, ATT, CRC, VOID].includes(x.id)) {
+        if (see && x.id !== CRC && x.id !== VOID) { if (x.id === CHAP) see.note('Bab'); see.text(await read(f, x.body, Math.min(x.end, x.body + (1 << 22)))); }
         const h = voidHead(x.end - x.start); P.push({ s: x.start, bytes: h });
         if (x.end > x.start + h.length) P.push({ s: x.start+h.length, e: x.end });
       } else if ([INFO, TRACKS, SEEK].includes(x.id)) {
@@ -241,6 +293,7 @@ globalThis.MetaClean = (() => {
         for (const y of els(b, x.body - x.start, b.length)) {
           if (y.id === CRC || y.id === VOID) toVoid(b, y);
           else if (x.id === INFO) {
+            if (see && y.id === 0x4461) see.note('Tanggal'); else if (see && [0x7BA9, 0x7384, 0x4D80, 0x5741].includes(y.id)) see.text(b.subarray(y.body, y.end));
             if ([0x7BA9, 0x4461, 0x7384].includes(y.id)) toVoid(b, y);
             if ([0x4D80, 0x5741].includes(y.id)) b.fill(0, y.body, y.end);       // required fields: keep, but empty
           } else if (x.id === TRACKS && y.id === 0xAE) { for (const z of els(b, y.body, y.end)) if (z.id === 0x536E) toVoid(b, z); }
@@ -253,6 +306,7 @@ globalThis.MetaClean = (() => {
       }
       i = x.end;
     }
+    if (see && end < f.size) see.text(await read(f, end, end + (1 << 22)));
     return patch(f.slice(0, end), P);                              // drops anything appended after the video
   }
 
@@ -264,18 +318,23 @@ globalThis.MetaClean = (() => {
     }
   }
   const ext = n => n.includes('.') ? n.split('.').pop().toLowerCase() : '';
-  async function clean(file, name) {
+  async function strip(file, name, see) {
     const h = await read(file, 0, 16), e = ext(name); let parts;
     if (![...PHOTO, ...VIDEO].includes(e)) bad('Format tidak didukung');
-    if (VIDEO.includes(e)) parts = be(h, 0, 4) === 0x1A45DFA3 ? await mkv(file) : /^(ftyp|moov|mdat|wide|free|skip)$/.test(tag(h, 4)) ? await mp4(file) : bad('Format video tidak dikenali');
+    if (VIDEO.includes(e)) parts = be(h, 0, 4) === 0x1A45DFA3 ? await mkv(file, see) : /^(ftyp|moov|mdat|wide|free|skip)$/.test(tag(h, 4)) ? await mp4(file, see) : bad('Format video tidak dikenali');
     else {
       const b = new Uint8Array(await file.arrayBuffer());
-      parts = b[0] === 0xFF && b[1] === 0xD8 ? jpeg(b) : starts(b, 0, '\x89PNG\r\n\x1a\n') ? png(b)
-        : tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP' ? webp(b) : tag(b, 4) === 'ftyp' ? heif(b) : bad('Format foto tidak dikenali');
+      parts = b[0] === 0xFF && b[1] === 0xD8 ? jpeg(b, see) : starts(b, 0, '\x89PNG\r\n\x1a\n') ? png(b, see)
+        : tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP' ? webp(b, see) : tag(b, 4) === 'ftyp' ? heif(b, see) : bad('Format foto tidak dikenali');
     }
-    const out = new Blob(parts, { type: file.type || 'application/octet-stream' });
+    return parts;
+  }
+  async function clean(file, name) {
+    const out = new Blob(await strip(file, name), { type: file.type || 'application/octet-stream' });
     await verify(out); return out;
   }
+  // { ai: traces of AI tools, data: other private data } found in the metadata; nothing is changed.
+  async function inspect(file, name) { const see = reader(); await strip(file, name, see); return see.result(); }
   const outName = n => n.replace(/(\.[^.]*)?$/, m => '_bersih' + m);
-  return { clean, outName, isVideo: n => VIDEO.includes(ext(n)), accept: [...PHOTO, ...VIDEO].map(x => '.' + x).join(',') };
+  return { clean, inspect, outName, isVideo: n => VIDEO.includes(ext(n)), accept: [...PHOTO, ...VIDEO].map(x => '.' + x).join(',') };
 })();
