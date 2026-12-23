@@ -9,6 +9,8 @@ jobs:
     defaults: { run: { working-directory: kode/windows } }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\nkode/windows/target", key: "tauri-${{ hashFiles('kode/windows/Cargo.lock') }}" }
       - name: Build
         shell: bash
         run: |
