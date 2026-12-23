@@ -146,6 +146,16 @@ struct Item: Identifiable {
 }
 
 /// Sogan palette, light and dark.
+struct Bar: View {
+    let value: Int
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) { Capsule().fill(Tone.ink.opacity(0.16)); Capsule().fill(Tone.accent).frame(width: max(6, g.size.width * CGFloat(value) / 100)) }
+        }
+        .frame(height: 6).animation(.easeOut(duration: 0.2), value: value)
+        .accessibilityElement().accessibilityLabel(t("Kemajuan pembaruan")).accessibilityValue("\(value)%")
+    }
+}
 enum Tone {
     static func pair(_ l: UInt32, _ d: UInt32) -> Color {
         func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
@@ -345,10 +355,10 @@ struct SettingsView: View {
                 part("Tentang aplikasi") {
                     HStack(spacing: 16) {
                         Text(t("Versi {} untuk {}", Updater.current, "Mac") + (updater.state != .none ? ". " + t("Ada versi baru.") : checked.isEmpty ? "" : ". " + t(checked))).font(.text(15)).frame(maxWidth: .infinity, alignment: .leading)
-                        if updater.state != .none { link(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { dismiss(); Task { await updater.proceed() } }.disabled(store.busy) }
+                        if updater.state != .none { link(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui") { dismiss(); Task { await updater.proceed() } }.disabled(store.busy || updater.progress != nil) }
                         else { link("Cek versi baru") { checked = "Mengecek..."; Task { checked = await updater.check() ? "Ini sudah yang terbaru." : "Belum bisa mengecek, coba lagi nanti." } }.disabled(checked == "Mengecek...") }
                     }
-                    Text(t("Baru di versi ini: Bagikan, Tema, dan Pengaturan pindah ke bar atas, nomor versi tampil di layar utama, dan tombolnya lebih rapi.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
+                    Text(t("Baru di versi ini: proses unduh dan pasang pembaruan sekarang terlihat di bar.")).font(.text(14)).fixedSize(horizontal: false, vertical: true)
                     if Atur.jumlah > 0 { Text(t("Sudah {} file dikupas di perangkat ini.", String(Atur.jumlah)) + " " + t("Hitungan ini cuma tersimpan di sini.")).font(.text(14)) }
                 }
             }.padding(.horizontal, 20).padding(.bottom, 20)
@@ -493,10 +503,12 @@ struct ContentView: View {
     /// New version: one click downloads it, then the app restarts itself. It waits while files are listed.
     private var news: some View {
         HStack(spacing: 12) {
-            Text(updater.text).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(updater.text).monospacedDigit()
+                if let p = updater.progress { Bar(value: p) }
+            }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.trailing, updater.progress == nil ? 0 : 6)
             if updater.state == .failed { Link(t("Unduh manual"), destination: URL(string: "https://kupasmeta.pages.dev")!).buttonStyle(Soft()) }
-            if case .loading = updater.state { ProgressView().controlSize(.small).padding(.trailing, 8).frame(height: 36) }
-            else { Button(t(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui")) { Task { await updater.proceed() } }.buttonStyle(KupasButton()).disabled(store.busy) }
+            if updater.progress == nil { Button(t(updater.state == .ready ? "Pasang" : updater.state == .failed ? "Coba lagi" : "Perbarui")) { Task { await updater.proceed() } }.buttonStyle(KupasButton()).disabled(store.busy) }
         }
         .padding(.leading, 14).padding(8).background(RoundedRectangle(cornerRadius: 5).fill(Tone.waiting)).padding(.bottom, 12)
     }

@@ -4,7 +4,7 @@ import CryptoKit
 /// Asks GitHub for the newest release when the app opens. Nothing about the user's files is sent.
 /// A download is only installed if its size and SHA-256 match what GitHub lists for that release.
 @MainActor final class Updater: ObservableObject {
-    enum State: Equatable { case none, available, loading(Int), ready, failed }
+    enum State: Equatable { case none, available, loading(Int), installing, ready, failed }
     static let shared = Updater()
     @Published private(set) var state = State.none
     private(set) var version = ""
@@ -49,17 +49,33 @@ import CryptoKit
         state = .loading(0)
         let size = size, sum = sum, version = version, home = Bundle.main.bundleURL
         do {
-            let (f, r) = try await URLSession.shared.download(from: url, delegate: Progress { p in Task { @MainActor in if case .loading = self.state { self.state = .loading(p) } } })
+            let f = try await Fetch { p in Task { @MainActor in if case .loading(let old) = self.state, p > old { self.state = .loading(p) } } }.file(url)
             defer { try? FileManager.default.removeItem(at: f) }
-            guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw CleanError("HTTP") }
+            state = .installing
+            let shown = Date()
             staged = try await Task.detached { try Self.unpack(f, size: size, sum: sum, version: version, home: home) }.value
+            let rest = 1.2 - Date().timeIntervalSince(shown)                    // long enough to read why the app is about to close
+            if rest > 0 { try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000)) }
             state = .ready
         } catch { state = .failed }
     }
-    private final class Progress: NSObject, URLSessionDownloadDelegate {
-        let tell: @Sendable (Int) -> Void; init(_ t: @escaping @Sendable (Int) -> Void) { tell = t }
-        func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+    /// A session of its own: the async `download(from:delegate:)` never reports progress.
+    private final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+        private let tell: @Sendable (Int) -> Void
+        private var done: CheckedContinuation<URL, Error>?, result: Result<URL, Error> = .failure(CleanError("HTTP"))
+        init(_ t: @escaping @Sendable (Int) -> Void) { tell = t }
+        func file(_ u: URL) async throws -> URL {
+            let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil); defer { s.finishTasksAndInvalidate() }
+            return try await withCheckedThrowingContinuation { done = $0; s.downloadTask(with: u).resume() }
+        }
         func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData n: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite t: Int64) { if t > 0 { tell(Int(w * 100 / t)) } }
+        /// The file is gone when this returns, so it is moved first.
+        func urlSession(_ s: URLSession, downloadTask d: URLSessionDownloadTask, didFinishDownloadingTo l: URL) {
+            guard (d.response as? HTTPURLResponse)?.statusCode == 200 else { return }
+            let to = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".dmg")
+            result = Result { try FileManager.default.moveItem(at: l, to: to); return to }
+        }
+        func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { done?.resume(with: e.map { .failure($0) } ?? result); done = nil }
     }
     nonisolated private static func run(_ tool: String, _ a: [String]) throws {
         let p = Process(); p.executableURL = URL(fileURLWithPath: tool); p.arguments = a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
@@ -103,11 +119,14 @@ import CryptoKit
             try p.run(); NSApp.terminate(nil)
         } catch { self.staged = nil; try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()); state = .failed }
     }
+    /// 0 to 100 while downloading and installing, otherwise nothing.
+    var progress: Int? { switch state { case .loading(let p): return p; case .installing: return 100; default: return nil } }
     var text: String {
         switch state {
         case .none: return ""
         case .available: return t("Versi {} sudah ada.", version)
         case .loading(let p): return t("Mengunduh versi {}, {}%", version, "\(p)")
+        case .installing: return Store.shared.items.isEmpty ? t("Memasang versi {}. Aplikasi akan dibuka ulang sendiri.", version) : t("Memeriksa versi {}...", version)
         case .ready: return t("Versi {} siap dipasang. Aplikasi akan dibuka ulang.", version)
         case .failed: return t("Versi {} belum berhasil dipasang.", version)
         }
