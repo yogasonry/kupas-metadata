@@ -25,17 +25,19 @@ fn parse(v: &str) -> Option<[u32; 3]> {
     Some([p[0], p[1], *p.get(2).unwrap_or(&0)])
 }
 impl Versi {
-    pub fn check(&self, current: &str) -> Option<String> {
+    /// The newer version, or nothing if this is the newest. An error means GitHub could not be asked.
+    pub fn check(&self, current: &str) -> Result<Option<String>, String> { self.ask(current).ok_or_else(|| "cek".into()) }
+    fn ask(&self, current: &str) -> Option<Option<String>> {
         let (latest, from) = source();
         let body = agent(Some(Duration::from_secs(15))).get(&latest).header("Accept", "application/vnd.github+json").call().ok()?.body_mut().read_to_string().ok()?;
         let r: Release = serde_json::from_str(&body).ok()?;
         let v = r.tag_name.strip_prefix('v')?.to_string();
-        if parse(&v)? <= parse(current)? { return None; }
+        if parse(&v)? <= parse(current)? { return Some(None); }
         let a = r.assets.into_iter().find(|a| a.name == FILE)?;
         let sum = a.digest?.strip_prefix("sha256:")?.to_string();
         if sum.len() != 64 || !a.browser_download_url.starts_with(&from) { return None; }
         *self.found.lock().unwrap() = Some(Found { url: a.browser_download_url, size: a.size, sum });
-        Some(v)
+        Some(Some(v))
     }
     pub fn percent(&self) -> u32 { self.percent.load(Ordering::Relaxed) }
     pub fn download(&self) -> Result<(), String> {
