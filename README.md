@@ -1,6 +1,6 @@
 # Kupas Metadata
 
-Menghapus lokasi GPS, prompt AI, C2PA, dan data kamera dari foto, video, audio, GIF, dan PDF tanpa kompresi ulang. Sebelum dihapus, aplikasi menampilkan dulu jejak AI dan data pribadi yang ada di metadata. Gratis untuk Mac, Windows, dan browser. Semua file diproses di perangkatmu, tidak diunggah.
+Menghapus lokasi GPS, prompt AI, C2PA, dan data kamera dari foto, video, audio, GIF, dan PDF tanpa kompresi ulang. Sebelum dihapus, aplikasi menampilkan dulu jejak AI dan data pribadi yang ada di metadata. Gratis untuk Mac, Windows, dan browser. Semua file diproses di perangkatmu, tidak di-upload.
 
 **Pakai atau unduh:** https://kupasmeta.pages.dev
 
